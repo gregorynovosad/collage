@@ -1,0 +1,45 @@
+name: Deploy
+
+# SECURITY: keep this push-only. Do NOT add a `pull_request` or
+# `pull_request_target` trigger — this runs on a self-hosted runner with
+# LAN access to home infrastructure, and a public repo + self-hosted
+# runner + PR trigger is a well-known path to arbitrary code execution
+# from an external contributor's fork.
+on:
+  push:
+    branches: [main]
+
+jobs:
+  deploy:
+    runs-on: self-hosted
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Deploy to container
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_KEY: ${{ secrets.DEPLOY_KEY }}
+          HOME: /tmp
+        run: |
+          set -euo pipefail
+
+          mkdir -p "$HOME/.ssh"
+          chmod 700 "$HOME/.ssh"
+
+          printf '%s\n' "$DEPLOY_KEY" > "$HOME/.ssh/deploy-key"
+          chmod 600 "$HOME/.ssh/deploy-key"
+
+          ssh-keyscan -H "$DEPLOY_HOST" >> "$HOME/.ssh/known_hosts"
+
+          rsync -avz --delete \
+            --exclude ".git" \
+            --exclude ".github" \
+            -e "ssh -i $HOME/.ssh/deploy-key -o UserKnownHostsFile=$HOME/.ssh/known_hosts" \
+            ./ deploy@"$DEPLOY_HOST":/var/www/collage/
+
+      - name: Clean up deploy key
+        if: always()
+        env:
+          HOME: /tmp
+        run: shred -u "$HOME/.ssh/deploy-key" 2>/dev/null || rm -f "$HOME/.ssh/deploy-key"
