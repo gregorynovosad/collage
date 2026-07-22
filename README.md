@@ -6,6 +6,8 @@ A single-page collage editor: pick a layout template, drop in photos, pan/zoom/r
 
 Everything runs client-side in the browser (React + Babel loaded from a CDN, no build step, no backend). Photos never leave your machine — they're loaded as local blob URLs and export happens on a `<canvas>`.
 
+Available in French and Japanese (switch with the FR / 日本語 toggle in the header — your choice is remembered across visits).
+
 ## Running it
 
 Babel-standalone loads `app.jsx` via a `fetch`, and most browsers block that under `file://` (CORS). So don't just double-click `index.html` — serve the folder over `http://` instead.
