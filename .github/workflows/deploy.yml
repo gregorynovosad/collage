@@ -32,11 +32,18 @@ jobs:
 
           ssh-keyscan -H "$DEPLOY_HOST" >> "$HOME/.ssh/known_hosts"
 
+          # NOTE: destination path after the colon is intentionally empty.
+          # The deploy key is restricted via a forced `command=` in the
+          # container's authorized_keys to `rrsync -wo /var/www/collage`,
+          # which already jails every transfer to that directory — passing
+          # an absolute path here too causes rrsync to prepend its own
+          # jail path in front of it, doubling into
+          # /var/www/collage/var/www/collage and failing.
           rsync -avz --delete \
             --exclude ".git" \
             --exclude ".github" \
             -e "ssh -i $HOME/.ssh/deploy-key -o UserKnownHostsFile=$HOME/.ssh/known_hosts" \
-            ./ deploy@"$DEPLOY_HOST":/var/www/collage/
+            ./ deploy@"$DEPLOY_HOST":
 
       - name: Clean up deploy key
         if: always()
