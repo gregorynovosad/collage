@@ -2,6 +2,8 @@
 
 A single-page collage editor: pick a layout template, drop in photos, pan/zoom/rotate each one, then export as PNG or JPG (including print-ready A4/A5 sizes).
 
+![Collage Photo screenshot](screenshot.png)
+
 Everything runs client-side in the browser (React + Babel loaded from a CDN, no build step, no backend). Photos never leave your machine — they're loaded as local blob URLs and export happens on a `<canvas>`.
 
 ## Running it
@@ -36,3 +38,4 @@ Open **http://localhost:8000** — you'll need to refresh manually after each ed
 | `app.jsx` | The whole app: templates, formats, state, canvas export |
 | `app.css` | Small global reset + the export button's hover state |
 | `favicon.svg` | Browser-tab icon |
+| `screenshot.png` | Preview shown above |
