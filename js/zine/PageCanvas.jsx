@@ -1,0 +1,378 @@
+window.Collage = window.Collage || {};
+
+(function (C) {
+  const { useRef, useState, useEffect } = React;
+  const ACCENT = C.ACCENT;
+  const clamp = C.clamp;
+  const photoTransformStyle = C.photoTransformStyle;
+
+  const RESIZE_HANDLES = [
+    { id: 'nw', left: 0, top: 0, cursor: 'nwse-resize' },
+    { id: 'n', left: 0.5, top: 0, cursor: 'ns-resize' },
+    { id: 'ne', left: 1, top: 0, cursor: 'nesw-resize' },
+    { id: 'e', left: 1, top: 0.5, cursor: 'ew-resize' },
+    { id: 'se', left: 1, top: 1, cursor: 'nwse-resize' },
+    { id: 's', left: 0.5, top: 1, cursor: 'ns-resize' },
+    { id: 'sw', left: 0, top: 1, cursor: 'nesw-resize' },
+    { id: 'w', left: 0, top: 0.5, cursor: 'ew-resize' },
+  ];
+
+  function applyResize(start, dx, dy, handleId) {
+    var x = start.x;
+    var y = start.y;
+    var w = start.w;
+    var h = start.h;
+    if (handleId.indexOf('w') >= 0) {
+      var nx = x + dx;
+      w = w - dx;
+      x = nx;
+    }
+    if (handleId.indexOf('e') >= 0) w = w + dx;
+    if (handleId.indexOf('n') >= 0) {
+      var ny = y + dy;
+      h = h - dy;
+      y = ny;
+    }
+    if (handleId.indexOf('s') >= 0) h = h + dy;
+    return C.clampImageFrame({ x: x, y: y, w: w, h: h });
+  }
+
+  function PageCanvas({
+    project,
+    page,
+    photos,
+    selectedImageIndex,
+    selectedTextId,
+    onSelectImage,
+    onSelectText,
+    onUpdateImage,
+    onUpdateFrame,
+    onAssignPhoto,
+    onAddPhotoFile,
+    selectedStripPhoto,
+    onClearStripPhoto,
+  }) {
+    const cellRefs = useRef({});
+    const pageRef = useRef(null);
+    const containerRef = useRef(null);
+    const suppressClickRef = useRef(false);
+    const [pageBox, setPageBox] = useState({ w: 420, h: 594 });
+    const style = C.getZineStyle(project.styleId);
+    const resolved = C.resolvePageLayout(page, style, project);
+    const size = C.getPagePixelSize(project.format, { bleedMm: 0, dpi: 72 });
+    const ratio = size.ratio;
+
+    useEffect(() => {
+      const el = containerRef.current;
+      if (!el) return;
+      const fit = () => {
+        const cs = window.getComputedStyle(el);
+        const padX = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);
+        const padY = (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0);
+        const cw = el.clientWidth - padX;
+        const ch = el.clientHeight - padY;
+        if (cw < 2 || ch < 2) return;
+        var w;
+        var h;
+        if (cw / ch > ratio) {
+          h = ch;
+          w = h * ratio;
+        } else {
+          w = cw;
+          h = w / ratio;
+        }
+        setPageBox({ w: Math.floor(w), h: Math.floor(h) });
+      };
+      fit();
+      if (typeof ResizeObserver === 'undefined') {
+        window.addEventListener('resize', fit);
+        return function () { window.removeEventListener('resize', fit); };
+      }
+      const ro = new ResizeObserver(fit);
+      ro.observe(el);
+      return function () { ro.disconnect(); };
+    }, [ratio, project.format && project.format.id, project.format && project.format.widthMm, project.format && project.format.heightMm]);
+
+    const textScale = pageBox.w / 600;
+
+    const pageNormDelta = (ev, startX, startY) => {
+      const rect = pageRef.current && pageRef.current.getBoundingClientRect();
+      if (!rect || rect.width < 1 || rect.height < 1) return { dx: 0, dy: 0 };
+      return {
+        dx: (ev.clientX - startX) / rect.width,
+        dy: (ev.clientY - startY) / rect.height,
+      };
+    };
+
+    const startFrameMove = (index, e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      onSelectImage(index);
+      const slot = resolved.imageSlots[index];
+      if (!slot || !onUpdateFrame) return;
+      const startX = e.clientX;
+      const startY = e.clientY;
+      const start = { x: slot.x, y: slot.y, w: slot.w, h: slot.h };
+      let moved = false;
+      const onMove = (ev) => {
+        const d = pageNormDelta(ev, startX, startY);
+        if (Math.abs(d.dx) > 0.002 || Math.abs(d.dy) > 0.002) moved = true;
+        onUpdateFrame(index, C.clampImageFrame({
+          x: start.x + d.dx,
+          y: start.y + d.dy,
+          w: start.w,
+          h: start.h,
+        }));
+      };
+      const onUp = () => {
+        if (moved) suppressClickRef.current = true;
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+      };
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
+    };
+
+    const startFrameResize = (index, handleId, e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      onSelectImage(index);
+      const slot = resolved.imageSlots[index];
+      if (!slot || !onUpdateFrame) return;
+      const startX = e.clientX;
+      const startY = e.clientY;
+      const start = { x: slot.x, y: slot.y, w: slot.w, h: slot.h };
+      let moved = false;
+      const onMove = (ev) => {
+        const d = pageNormDelta(ev, startX, startY);
+        if (Math.abs(d.dx) > 0.002 || Math.abs(d.dy) > 0.002) moved = true;
+        onUpdateFrame(index, applyResize(start, d.dx, d.dy, handleId));
+      };
+      const onUp = () => {
+        if (moved) suppressClickRef.current = true;
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+      };
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
+    };
+
+    const startDrag = (index, e) => {
+      const a = page.images && page.images[index];
+      const moveFrame = e.altKey || e.metaKey || !(a && a.photoId);
+      if (moveFrame) {
+        startFrameMove(index, e);
+        return;
+      }
+      e.preventDefault();
+      e.stopPropagation();
+      onSelectImage(index);
+      const cellEl = cellRefs.current[index];
+      if (!cellEl) return;
+      const rect = cellEl.getBoundingClientRect();
+      const startX = e.clientX, startY = e.clientY;
+      const startPan = { x: a.panX, y: a.panY };
+      const onMove = (ev) => {
+        const dx = (ev.clientX - startX) / rect.width;
+        const dy = (ev.clientY - startY) / rect.height;
+        onUpdateImage(index, {
+          panX: clamp(startPan.x + dx, -0.6, 0.6),
+          panY: clamp(startPan.y + dy, -0.6, 0.6),
+        });
+      };
+      const onUp = () => {
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+      };
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
+    };
+
+    const onWheelZoom = (index, e) => {
+      const a = page.images && page.images[index];
+      if (!a) return;
+      e.preventDefault();
+      const delta = e.deltaY > 0 ? -0.06 : 0.06;
+      onUpdateImage(index, { zoom: clamp((a.zoom || 1) + delta, 0.25, 4) });
+    };
+
+    const onCellClick = (i, e) => {
+      e.stopPropagation();
+      if (suppressClickRef.current) {
+        suppressClickRef.current = false;
+        onSelectImage(i);
+        return;
+      }
+      const a = page.images && page.images[i];
+      if (a && a.photoId) {
+        onSelectImage(i);
+        return;
+      }
+      if (selectedStripPhoto) {
+        onAssignPhoto(i, selectedStripPhoto);
+        onClearStripPhoto && onClearStripPhoto();
+        return;
+      }
+      if (selectedImageIndex === i) {
+        onAddPhotoFile && onAddPhotoFile(i);
+        return;
+      }
+      onSelectImage(i);
+    };
+
+    const onCellDrop = (i, e) => {
+      e.preventDefault();
+      if (e.dataTransfer.files && e.dataTransfer.files.length) {
+        onAddPhotoFile && onAddPhotoFile(i, e.dataTransfer.files[0]);
+        return;
+      }
+      const id = e.dataTransfer.getData('text/plain');
+      if (id && id.indexOf('p') === 0) onAssignPhoto(i, id);
+    };
+
+    return (
+      <div
+        ref={containerRef}
+        style={{ flex: 1, minHeight: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 28, overflow: 'hidden' }}
+        onClick={() => { onSelectImage(null); onSelectText(null); }}
+      >
+        <div
+          ref={pageRef}
+          className="zine-page-canvas"
+          style={{
+            position: 'relative',
+            width: pageBox.w,
+            height: pageBox.h,
+            flexShrink: 0,
+            background: page.background || style.paperColor,
+            boxShadow: '0 2px 24px rgba(0,0,0,0.12)',
+            borderRadius: 4,
+            overflow: 'hidden',
+          }}
+        >
+          {resolved.imageSlots.map((slot, i) => {
+            const a = page.images && page.images[i];
+            const photo = a && a.photoId ? photos.find(p => p.id === a.photoId) : null;
+            const selected = selectedImageIndex === i;
+            const tilt = slot.tilt || 0;
+            const isPolaroid = slot.frame === 'polaroid';
+            return (
+              <div
+                key={i}
+                style={{
+                  position: 'absolute',
+                  left: (slot.x * 100) + '%',
+                  top: (slot.y * 100) + '%',
+                  width: (slot.w * 100) + '%',
+                  height: (slot.h * 100) + '%',
+                  transform: tilt ? 'rotate(' + tilt + 'deg)' : undefined,
+                  zIndex: selected ? 5 : 1,
+                }}
+              >
+                {isPolaroid && (
+                  <div style={{
+                    position: 'absolute',
+                    left: '-6%', top: '-6%', right: '-6%', bottom: '-18%',
+                    background: style.frameColor || '#fff',
+                    boxShadow: '0 4px 14px rgba(0,0,0,0.15)',
+                    borderRadius: 2,
+                  }} />
+                )}
+                <div
+                  ref={el => { cellRefs.current[i] = el; }}
+                  onPointerDown={e => startDrag(i, e)}
+                  onWheel={e => onWheelZoom(i, e)}
+                  onClick={e => onCellClick(i, e)}
+                  onDrop={e => onCellDrop(i, e)}
+                  onDragOver={e => e.preventDefault()}
+                  style={{
+                    position: 'absolute',
+                    inset: isPolaroid ? 0 : ((resolved.gapPct * 100) + '%'),
+                    overflow: 'hidden',
+                    background: photo ? 'transparent' : '#e6e3db',
+                    cursor: photo ? 'grab' : 'move',
+                    outline: selected ? '2.5px solid ' + ACCENT : '2.5px solid transparent',
+                    outlineOffset: '-2.5px',
+                    borderRadius: resolved.gapPct > 0 ? 3 : 0,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    touchAction: 'none',
+                  }}
+                >
+                  {photo && (
+                    <div style={{ position: 'absolute', inset: 0, transform: photoTransformStyle(a), transformOrigin: 'center' }}>
+                      <img src={photo.url} draggable="false" alt="" style={{ width: '100%', height: '100%', objectFit: 'cover', userSelect: 'none', pointerEvents: 'none' }} />
+                    </div>
+                  )}
+                  {!photo && <div style={{ fontSize: 26, color: 'oklch(65% 0.01 90)', pointerEvents: 'none' }}>+</div>}
+                </div>
+                {selected && onUpdateFrame && RESIZE_HANDLES.map(h => (
+                  <div
+                    key={h.id}
+                    onPointerDown={e => startFrameResize(i, h.id, e)}
+                    onClick={e => e.stopPropagation()}
+                    style={{
+                      position: 'absolute',
+                      left: (h.left * 100) + '%',
+                      top: (h.top * 100) + '%',
+                      width: 10,
+                      height: 10,
+                      marginLeft: -5,
+                      marginTop: -5,
+                      background: '#fff',
+                      border: '2px solid ' + ACCENT,
+                      borderRadius: 2,
+                      cursor: h.cursor,
+                      zIndex: 6,
+                      boxSizing: 'border-box',
+                      touchAction: 'none',
+                    }}
+                  />
+                ))}
+              </div>
+            );
+          })}
+
+          {(page.texts || []).map(textEl => {
+            const selected = selectedTextId === textEl.id;
+            const fontSize = Math.max(8, (textEl.fontSizePx || 14) * textScale);
+            return (
+              <div
+                key={textEl.id}
+                onClick={e => { e.stopPropagation(); onSelectText(textEl.id); onSelectImage(null); }}
+                style={{
+                  position: 'absolute',
+                  left: (textEl.x * 100) + '%',
+                  top: (textEl.y * 100) + '%',
+                  width: (textEl.w * 100) + '%',
+                  height: (textEl.h * 100) + '%',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: textEl.align === 'left' ? 'flex-start' : (textEl.align === 'right' ? 'flex-end' : 'center'),
+                  fontFamily: textEl.fontFamily || style.fontFamily,
+                  fontSize: fontSize,
+                  fontWeight: textEl.weight,
+                  color: textEl.color,
+                  textAlign: textEl.align,
+                  padding: 4,
+                  outline: selected ? '2px solid ' + ACCENT : '2px solid transparent',
+                  cursor: 'text',
+                  overflow: 'hidden',
+                  zIndex: 4,
+                  whiteSpace: 'pre-wrap',
+                  wordBreak: 'break-word',
+                  lineHeight: 1.25,
+                }}
+              >
+                {textEl.content || '…'}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    );
+  }
+
+  C.PageCanvas = PageCanvas;
+})(window.Collage);

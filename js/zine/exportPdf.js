@@ -1,0 +1,332 @@
+window.Collage = window.Collage || {};
+
+(function (C) {
+  function wrapText(ctx, text, maxWidth) {
+    var words = String(text || '').split(/\s+/);
+    var lines = [];
+    var line = '';
+    for (var i = 0; i < words.length; i++) {
+      var test = line ? line + ' ' + words[i] : words[i];
+      if (ctx.measureText(test).width > maxWidth && line) {
+        lines.push(line);
+        line = words[i];
+      } else {
+        line = test;
+      }
+    }
+    if (line) lines.push(line);
+    return lines.length ? lines : [''];
+  }
+
+  function drawPolaroidFrame(ctx, slotPx, frameColor) {
+    var pad = Math.min(slotPx.outerW, slotPx.outerH) * 0.06;
+    var bottomExtra = pad * 2.2;
+    ctx.save();
+    ctx.fillStyle = frameColor || '#ffffff';
+    ctx.shadowColor = 'rgba(0,0,0,0.18)';
+    ctx.shadowBlur = 12;
+    ctx.shadowOffsetY = 4;
+    ctx.fillRect(slotPx.outerX - pad, slotPx.outerY - pad, slotPx.outerW + 2 * pad, slotPx.outerH + pad + bottomExtra);
+    ctx.restore();
+  }
+
+  C.renderPageToCanvas = async function renderPageToCanvas(project, page, photos, opts) {
+    opts = opts || {};
+    var bleedMm = opts.bleedMm != null ? opts.bleedMm : ((project.export && project.export.bleedMm) || 0);
+    var dpi = opts.dpi || 300;
+    var size = C.getPagePixelSize(project.format, { bleedMm: bleedMm, dpi: dpi });
+    var style = C.getZineStyle(project.styleId);
+    var resolved = C.resolvePageLayout(page, style, project);
+    var canvas = document.createElement('canvas');
+    canvas.width = size.w;
+    canvas.height = size.h;
+    var ctx = canvas.getContext('2d');
+    ctx.fillStyle = resolved.paperColor;
+    ctx.fillRect(0, 0, size.w, size.h);
+
+    var bleedPx = size.bleedPx || 0;
+    var contentW = size.trimW;
+    var contentH = size.trimH;
+    var offsetX = bleedPx;
+    var offsetY = bleedPx;
+
+    // Scale factor relative to ~screen 800px preview for font sizes
+    var scale = contentW / 600;
+
+    for (var i = 0; i < resolved.imageSlots.length; i++) {
+      var slot = resolved.imageSlots[i];
+      var a = page.images && page.images[i];
+      var photo = a && a.photoId ? photos.find(function (p) { return p.id === a.photoId; }) : null;
+      var slotPx = C.rectToPixels(slot, contentW, contentH, resolved.gapPct);
+      slotPx = {
+        outerX: slotPx.outerX + offsetX,
+        outerY: slotPx.outerY + offsetY,
+        outerW: slotPx.outerW,
+        outerH: slotPx.outerH,
+        cellX: slotPx.cellX + offsetX,
+        cellY: slotPx.cellY + offsetY,
+        cellW: slotPx.cellW,
+        cellH: slotPx.cellH,
+      };
+
+      if (slot.frame === 'polaroid') {
+        ctx.save();
+        if (slot.tilt) {
+          var cx = slotPx.outerX + slotPx.outerW / 2;
+          var cy = slotPx.outerY + slotPx.outerH / 2;
+          ctx.translate(cx, cy);
+          ctx.rotate(slot.tilt * Math.PI / 180);
+          ctx.translate(-cx, -cy);
+        }
+        drawPolaroidFrame(ctx, slotPx, resolved.frameColor);
+        if (photo) {
+          var img = await C.loadImage(photo.url);
+          C.drawImageSlot(ctx, img, a, slotPx, 'cover');
+        }
+        ctx.restore();
+      } else if (photo) {
+        var img2 = await C.loadImage(photo.url);
+        C.drawImageSlot(ctx, img2, a, slotPx, 'cover');
+      }
+    }
+
+    (page.texts || []).forEach(function (textEl) {
+      drawTextOnBleed(ctx, textEl, contentW, contentH, offsetX, offsetY, scale);
+    });
+
+    return canvas;
+  };
+
+  function drawTextOnBleed(ctx, textEl, contentW, contentH, offsetX, offsetY, scale) {
+    var x = textEl.x * contentW + offsetX;
+    var y = textEl.y * contentH + offsetY;
+    var w = textEl.w * contentW;
+    var h = textEl.h * contentH;
+    var fontSize = (textEl.fontSizePx || 14) * (scale || 1);
+    ctx.fillStyle = textEl.color || '#222';
+    ctx.textAlign = textEl.align || 'center';
+    ctx.textBaseline = 'top';
+    ctx.font = (textEl.weight || '400') + ' ' + fontSize + 'px ' + (textEl.fontFamily || 'sans-serif');
+    var lines = wrapText(ctx, textEl.content, w);
+    var lineHeight = fontSize * 1.25;
+    var totalH = lines.length * lineHeight;
+    var startY = y + Math.max(0, (h - totalH) / 2);
+    var tx = textEl.align === 'left' ? x : (textEl.align === 'right' ? x + w : x + w / 2);
+    for (var i = 0; i < lines.length; i++) {
+      ctx.fillText(lines[i], tx, startY + i * lineHeight, w);
+    }
+  }
+
+  function getJsPDF() {
+    return window.jspdf && window.jspdf.jsPDF ? window.jspdf.jsPDF : window.jsPDF;
+  }
+
+  C.exportSequentialPdf = async function exportSequentialPdf(project, photos) {
+    var JsPDF = getJsPDF();
+    if (!JsPDF) throw new Error('jsPDF not loaded');
+    var bleedMm = (project.export && project.export.bleedMm) || 0;
+    var fmt = C.resolveZineFormat(project.format);
+    var pageW = fmt.widthMm + 2 * bleedMm;
+    var pageH = fmt.heightMm + 2 * bleedMm;
+    var pdf = new JsPDF({
+      orientation: pageW >= pageH ? 'landscape' : 'portrait',
+      unit: 'mm',
+      format: [pageW, pageH],
+    });
+
+    for (var i = 0; i < project.pages.length; i++) {
+      if (i > 0) pdf.addPage([pageW, pageH], pageW >= pageH ? 'landscape' : 'portrait');
+      var canvas = await C.renderPageToCanvas(project, project.pages[i], photos, { bleedMm: bleedMm, dpi: 200 });
+      var data = canvas.toDataURL('image/jpeg', 0.92);
+      pdf.addImage(data, 'JPEG', 0, 0, pageW, pageH);
+    }
+
+    var safeTitle = (project.title || 'zine').replace(/[^\w\-]+/g, '_').slice(0, 40);
+    pdf.save(safeTitle + '.pdf');
+  };
+
+  /** Pad page count to multiple of 4 for saddle-stitch. */
+  C.padPagesForImposition = function padPagesForImposition(pages, paperColor) {
+    var next = pages.slice();
+    while (next.length % 4 !== 0) {
+      next.push(C.createPage({
+        type: 'content',
+        layoutId: 'single-full',
+        background: paperColor || '#ffffff',
+        images: {},
+        texts: [],
+      }));
+    }
+    return next;
+  };
+
+  /**
+   * Sheet s (0-based), n pages (multiple of 4), 1-based page numbers:
+   * front: left n-2s, right 2s+1
+   * back:  left 2s+2, right n-2s-1
+   */
+  C.imposedSheetOrder = function imposedSheetOrder(n) {
+    var sheets = [];
+    var sheetCount = n / 4;
+    for (var s = 0; s < sheetCount; s++) {
+      sheets.push({
+        front: { left: n - 2 * s, right: 2 * s + 1 },
+        back: { left: 2 * s + 2, right: n - 2 * s - 1 },
+      });
+    }
+    return sheets;
+  };
+
+  C.exportImposedPdf = async function exportImposedPdf(project, photos) {
+    var JsPDF = getJsPDF();
+    if (!JsPDF) throw new Error('jsPDF not loaded');
+    var style = C.getZineStyle(project.styleId);
+    var padded = C.padPagesForImposition(project.pages, style.paperColor);
+    var n = padded.length;
+    var sheets = C.imposedSheetOrder(n);
+    var fmt = C.resolveZineFormat(project.format);
+    // Parent sheet: two pages side by side (A5 → A4 landscape = 297×210)
+    var sheetW = fmt.widthMm * 2;
+    var sheetH = fmt.heightMm;
+    var bleedMm = (project.export && project.export.bleedMm) || 0;
+    // For imposition we render trim pages without extra sheet bleed for simplicity
+    var pdf = new JsPDF({
+      orientation: sheetW >= sheetH ? 'landscape' : 'portrait',
+      unit: 'mm',
+      format: [sheetW, sheetH],
+    });
+
+    async function drawHalf(pageIndex1Based, xMm) {
+      if (pageIndex1Based < 1 || pageIndex1Based > n) return;
+      var page = padded[pageIndex1Based - 1];
+      var canvas = await C.renderPageToCanvas(
+        Object.assign({}, project, { pages: padded }),
+        page,
+        photos,
+        { bleedMm: 0, dpi: 180 }
+      );
+      var data = canvas.toDataURL('image/jpeg', 0.9);
+      pdf.addImage(data, 'JPEG', xMm, 0, fmt.widthMm, fmt.heightMm);
+    }
+
+    var first = true;
+    for (var i = 0; i < sheets.length; i++) {
+      var sheet = sheets[i];
+      if (!first) pdf.addPage([sheetW, sheetH], sheetW >= sheetH ? 'landscape' : 'portrait');
+      first = false;
+      await drawHalf(sheet.front.left, 0);
+      await drawHalf(sheet.front.right, fmt.widthMm);
+      pdf.addPage([sheetW, sheetH], sheetW >= sheetH ? 'landscape' : 'portrait');
+      await drawHalf(sheet.back.left, 0);
+      await drawHalf(sheet.back.right, fmt.widthMm);
+    }
+
+    var safeTitle = (project.title || 'zine').replace(/[^\w\-]+/g, '_').slice(0, 40);
+    pdf.save(safeTitle + '-booklet.pdf');
+  };
+
+  /**
+   * Classic one-sheet 8-page zine on a single A4 landscape page.
+   * Grid (2×4), top row rotated 180°:
+   *   [5↑][4↑][3↑][2↑]
+   *   [6 ][7 ][8 ][1 ]
+   * Print single-sided, fold to crease, cut center slit, fold into booklet.
+   */
+  C.ONE_SHEET_A4 = { widthMm: 297, heightMm: 210 };
+  C.ONE_SHEET_PAGE_ORDER = [
+    // { page: 1-based, col, row, rotate180 }
+    { page: 5, col: 0, row: 0, rotate180: true },
+    { page: 4, col: 1, row: 0, rotate180: true },
+    { page: 3, col: 2, row: 0, rotate180: true },
+    { page: 2, col: 3, row: 0, rotate180: true },
+    { page: 6, col: 0, row: 1, rotate180: false },
+    { page: 7, col: 1, row: 1, rotate180: false },
+    { page: 8, col: 2, row: 1, rotate180: false },
+    { page: 1, col: 3, row: 1, rotate180: false },
+  ];
+
+  C.padOrTrimToEightPages = function padOrTrimToEightPages(pages, paperColor) {
+    var next = pages.slice(0, 8);
+    while (next.length < 8) {
+      next.push(C.createPage({
+        type: 'content',
+        layoutId: 'single-full',
+        background: paperColor || '#ffffff',
+        images: {},
+        texts: [],
+      }));
+    }
+    return next;
+  };
+
+  C.exportOneSheetA4Pdf = async function exportOneSheetA4Pdf(project, photos) {
+    var JsPDF = getJsPDF();
+    if (!JsPDF) throw new Error('jsPDF not loaded');
+    var style = C.getZineStyle(project.styleId);
+    var eight = C.padOrTrimToEightPages(project.pages, style.paperColor);
+    var sheetW = C.ONE_SHEET_A4.widthMm;
+    var sheetH = C.ONE_SHEET_A4.heightMm;
+    var panelW = sheetW / 4;
+    var panelH = sheetH / 2;
+    var panelFormat = { id: 'custom', widthMm: panelW, heightMm: panelH };
+    var marginMm = Math.min(4, (project.export && project.export.marginMm != null) ? project.export.marginMm : 4);
+    var renderProject = Object.assign({}, project, {
+      format: panelFormat,
+      pages: eight,
+      export: Object.assign({}, project.export || {}, { marginMm: marginMm, bleedMm: 0 }),
+    });
+
+    var pdf = new JsPDF({
+      orientation: 'landscape',
+      unit: 'mm',
+      format: 'a4',
+    });
+
+    // Fold guides (light grey)
+    pdf.setDrawColor(210, 210, 210);
+    pdf.setLineWidth(0.1);
+    for (var g = 1; g < 4; g++) {
+      if (pdf.setLineDashPattern) pdf.setLineDashPattern([1, 1], 0);
+      pdf.line(g * panelW, 0, g * panelW, sheetH);
+    }
+    pdf.line(0, panelH, sheetW, panelH);
+
+    // Cut slit guide: horizontal center, middle two panels only
+    pdf.setDrawColor(190, 70, 70);
+    pdf.setLineWidth(0.4);
+    if (pdf.setLineDashPattern) pdf.setLineDashPattern([2.5, 1.5], 0);
+    pdf.line(panelW, panelH, 3 * panelW, panelH);
+    if (pdf.setLineDashPattern) pdf.setLineDashPattern([], 0);
+    pdf.setFontSize(6);
+    pdf.setTextColor(190, 70, 70);
+    pdf.text('CUT / COUPER', sheetW / 2, panelH - 1.2, { align: 'center' });
+
+    for (var j = 0; j < C.ONE_SHEET_PAGE_ORDER.length; j++) {
+      var cell = C.ONE_SHEET_PAGE_ORDER[j];
+      var page = eight[cell.page - 1];
+      var srcCanvas = await C.renderPageToCanvas(renderProject, page, photos, { bleedMm: 0, dpi: 200 });
+      var drawCanvas = srcCanvas;
+      if (cell.rotate180) {
+        drawCanvas = document.createElement('canvas');
+        drawCanvas.width = srcCanvas.width;
+        drawCanvas.height = srcCanvas.height;
+        var ctx = drawCanvas.getContext('2d');
+        ctx.translate(drawCanvas.width, drawCanvas.height);
+        ctx.rotate(Math.PI);
+        ctx.drawImage(srcCanvas, 0, 0);
+      }
+      var data = drawCanvas.toDataURL('image/jpeg', 0.92);
+      pdf.addImage(data, 'JPEG', cell.col * panelW, cell.row * panelH, panelW, panelH);
+    }
+
+    // Redraw cut guide on top of images so it stays visible
+    pdf.setDrawColor(190, 70, 70);
+    pdf.setLineWidth(0.35);
+    if (pdf.setLineDashPattern) pdf.setLineDashPattern([2.5, 1.5], 0);
+    pdf.line(panelW, panelH, 3 * panelW, panelH);
+    if (pdf.setLineDashPattern) pdf.setLineDashPattern([], 0);
+
+    var safeTitle = (project.title || 'zine').replace(/[^\w\-]+/g, '_').slice(0, 40);
+    pdf.save(safeTitle + '-onesheet-a4.pdf');
+  };
+})(window.Collage);
