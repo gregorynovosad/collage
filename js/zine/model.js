@@ -35,13 +35,8 @@ window.Collage = window.Collage || {};
     return C.isOnesheetFormat(format) ? C.ONESHEET_MAX_PAGES : Infinity;
   };
 
-  /** True when editing/exporting a foldable one-sheet A4 zine. */
-  C.isOnesheetMode = function isOnesheetMode(format, pdfType) {
-    return C.isOnesheetFormat(format) || pdfType === 'onesheet';
-  };
-
-  C.effectiveMaxPages = function effectiveMaxPages(format, pdfType) {
-    return C.isOnesheetMode(format, pdfType) ? C.ONESHEET_MAX_PAGES : Infinity;
+  C.effectiveMaxPages = function effectiveMaxPages(format) {
+    return C.isOnesheetFormat(format) ? C.ONESHEET_MAX_PAGES : Infinity;
   };
 
   C.trimPagesToMax = function trimPagesToMax(pages, max) {

@@ -60,7 +60,7 @@ window.Collage = window.Collage || {};
     }, [project.gapUnits]);
 
     useEffect(() => {
-      const max = C.effectiveMaxPages(project.format, pdfType);
+      const max = C.effectiveMaxPages(project.format);
       var next = selectedIndex;
       if (next >= project.pages.length) next = Math.max(0, project.pages.length - 1);
       if (isFinite(max) && next >= max) next = Math.max(0, max - 1);
@@ -68,7 +68,7 @@ window.Collage = window.Collage || {};
       if (isFinite(max) && project.pages.length > max) {
         setProject(prev => Object.assign({}, prev, { pages: C.trimPagesToMax(prev.pages, max) }));
       }
-    }, [project.format && project.format.id, project.pages.length, selectedIndex, pdfType]);
+    }, [project.format && project.format.id, project.pages.length, selectedIndex]);
 
     const updatePages = (pages) => {
       setProject(prev => Object.assign({}, prev, { pages: pages }));
@@ -82,12 +82,12 @@ window.Collage = window.Collage || {};
       });
     };
 
-    const maxPages = C.effectiveMaxPages(project.format, pdfType);
+    const maxPages = C.effectiveMaxPages(project.format);
     const atPageLimit = project.pages.length >= maxPages;
-    const onesheetMode = C.isOnesheetMode(project.format, pdfType);
+    const onesheetMode = C.isOnesheetFormat(project.format);
 
     const onAddPage = () => {
-      if (project.pages.length >= C.effectiveMaxPages(project.format, pdfType)) return;
+      if (project.pages.length >= C.effectiveMaxPages(project.format)) return;
       const layoutId = style.contentLayoutIds[0] || 'photo-caption';
       let newPage = C.createPage({
         type: 'content',
@@ -111,7 +111,7 @@ window.Collage = window.Collage || {};
 
     const onDuplicatePage = () => {
       if (!page) return;
-      if (project.pages.length >= C.effectiveMaxPages(project.format, pdfType)) return;
+      if (project.pages.length >= C.effectiveMaxPages(project.format)) return;
       const dup = C.duplicatePage(page);
       const pages = project.pages.slice();
       pages.splice(selectedIndex + 1, 0, dup);
@@ -176,7 +176,6 @@ window.Collage = window.Collage || {};
         if (pages.length > max) pages = pages.slice(0, max);
         return Object.assign({}, prev, { format: format, pages: pages });
       });
-      if (id === 'a4-fold') setPdfType('onesheet');
     };
 
     const onUpdateImage = (slotIndex, patch) => {
@@ -283,7 +282,7 @@ window.Collage = window.Collage || {};
       setFilling(true);
       try {
         const analyses = await C.analyzePhotos(photos);
-        const max = C.effectiveMaxPages(project.format, pdfType);
+        const max = C.effectiveMaxPages(project.format);
         const generated = C.generateZine({
           title: project.title,
           format: onesheetMode ? C.resolveZineFormat({ id: 'a4-fold' }) : project.format,
@@ -309,7 +308,7 @@ window.Collage = window.Collage || {};
     const exportPdf = async () => {
       setExporting(true);
       try {
-        const useOnesheet = pdfType === 'onesheet' || C.isOnesheetFormat(project.format);
+        const useOnesheet = C.isOnesheetFormat(project.format);
         if (useOnesheet) await C.exportOneSheetA4Pdf(project, photos);
         else if (pdfType === 'imposed') await C.exportImposedPdf(project, photos);
         else await C.exportSequentialPdf(project, photos);
@@ -364,26 +363,21 @@ window.Collage = window.Collage || {};
             </>
           )}
           <label style={{ display: 'flex', flexDirection: 'column', gap: 2, fontSize: 11, color: 'oklch(50% 0.01 90)' }}>
-            {z.pdfTypeLabel}
-            <select
-              className="app-select"
-              value={onesheetMode ? 'onesheet' : pdfType}
-              disabled={C.isOnesheetFormat(project.format)}
-              onChange={e => {
-                const next = e.target.value;
-                setPdfType(next);
-                if (next === 'onesheet') {
-                  setProject(prev => Object.assign({}, prev, {
-                    format: C.resolveZineFormat({ id: 'a4-fold' }),
-                    pages: C.trimPagesToMax(prev.pages, C.ONESHEET_MAX_PAGES),
-                  }));
-                }
-              }}
-            >
-              <option value="sequential">{z.pdfTypes.sequential}</option>
-              <option value="onesheet">{z.pdfTypes.onesheet}</option>
-              <option value="imposed">{z.pdfTypes.imposed}</option>
-            </select>
+            {z.printLayoutLabel}
+            {onesheetMode ? (
+              <div className="app-select" style={{ display: 'flex', alignItems: 'center', background: 'oklch(96% 0.003 90)', color: 'oklch(35% 0.01 90)', cursor: 'default' }}>
+                {z.pdfTypes.onesheet}
+              </div>
+            ) : (
+              <select
+                className="app-select"
+                value={pdfType}
+                onChange={e => setPdfType(e.target.value)}
+              >
+                <option value="sequential">{z.pdfTypes.sequential}</option>
+                <option value="imposed">{z.pdfTypes.imposed}</option>
+              </select>
+            )}
           </label>
           <button type="button" className="app-btn" style={{ padding: '10px 12px', fontSize: 13 }} onClick={() => setShowPreview(true)}>{z.preview}</button>
           <button className="export-btn app-btn-primary" disabled={exporting} onClick={exportPdf} style={{ cursor: exporting ? 'default' : 'pointer' }}>

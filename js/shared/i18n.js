@@ -71,7 +71,7 @@ window.Collage = window.Collage || {};
         clearText: 'Effacer le texte',
         export: 'Exporter',
         exportingPdf: 'Export…',
-        pdfTypeLabel: 'PDF',
+        printLayoutLabel: 'Mise en page',
         pdfTypes: {
           sequential: 'Lecture',
           onesheet: '1 feuille A4 (pliage)',
@@ -183,7 +183,7 @@ window.Collage = window.Collage || {};
         clearText: 'テキストを消去',
         export: 'エクスポート',
         exportingPdf: '出力中…',
-        pdfTypeLabel: 'PDF',
+        printLayoutLabel: '印刷レイアウト',
         pdfTypes: {
           sequential: '閲覧用',
           onesheet: 'A4 1枚折り',
