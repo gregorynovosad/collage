@@ -5,6 +5,7 @@ window.Collage = window.Collage || {};
   C.ZINE_LAYOUTS = {
     'cover-hero': {
       id: 'cover-hero',
+      category: 'cover',
       imageSlots: [{ x: 0, y: 0, w: 1, h: 0.72 }],
       textSlots: [
         { role: 'title', x: 0.08, y: 0.76, w: 0.84, h: 0.16, fontSizePx: 18, weight: '700', align: 'center' },
@@ -12,6 +13,7 @@ window.Collage = window.Collage || {};
     },
     'travel-cover': {
       id: 'travel-cover',
+      category: 'cover',
       imageSlots: [{ x: 0.06, y: 0.08, w: 0.88, h: 0.62 }],
       textSlots: [
         { role: 'title', x: 0.08, y: 0.74, w: 0.84, h: 0.12, fontSizePx: 17, weight: '700', align: 'center' },
@@ -20,18 +22,41 @@ window.Collage = window.Collage || {};
     },
     'single-full': {
       id: 'single-full',
+      category: 'bleed',
       imageSlots: [{ x: 0, y: 0, w: 1, h: 1 }],
       textSlots: [],
     },
     'photo-caption': {
       id: 'photo-caption',
+      category: 'bleed',
       imageSlots: [{ x: 0.04, y: 0.04, w: 0.92, h: 0.78 }],
       textSlots: [
         { role: 'caption', x: 0.08, y: 0.86, w: 0.84, h: 0.08, fontSizePx: 11, weight: '400', align: 'center' },
       ],
     },
+    'single-mat': {
+      id: 'single-mat',
+      category: 'mat',
+      imageSlots: [{ x: 0.12, y: 0.10, w: 0.76, h: 0.80 }],
+      textSlots: [],
+    },
+    'single-mat-caption': {
+      id: 'single-mat-caption',
+      category: 'mat',
+      imageSlots: [{ x: 0.12, y: 0.08, w: 0.76, h: 0.70 }],
+      textSlots: [
+        { role: 'caption', x: 0.12, y: 0.82, w: 0.76, h: 0.10, fontSizePx: 11, weight: '400', align: 'center' },
+      ],
+    },
+    'single-framed': {
+      id: 'single-framed',
+      category: 'framed',
+      imageSlots: [{ x: 0.12, y: 0.10, w: 0.76, h: 0.80, frame: 'border', borderColor: '#000000', borderWidthMm: 1.2 }],
+      textSlots: [],
+    },
     'split-h': {
       id: 'split-h',
+      category: 'grid',
       imageSlots: [
         { x: 0.03, y: 0.04, w: 0.46, h: 0.78 },
         { x: 0.51, y: 0.04, w: 0.46, h: 0.78 },
@@ -42,6 +67,7 @@ window.Collage = window.Collage || {};
     },
     'split-v': {
       id: 'split-v',
+      category: 'grid',
       imageSlots: [
         { x: 0.04, y: 0.04, w: 0.92, h: 0.4 },
         { x: 0.04, y: 0.46, w: 0.92, h: 0.4 },
@@ -52,6 +78,7 @@ window.Collage = window.Collage || {};
     },
     'big-top': {
       id: 'big-top',
+      category: 'grid',
       imageSlots: [
         { x: 0.04, y: 0.04, w: 0.92, h: 0.52 },
         { x: 0.04, y: 0.58, w: 0.45, h: 0.28 },
@@ -63,6 +90,7 @@ window.Collage = window.Collage || {};
     },
     'hero-strip': {
       id: 'hero-strip',
+      category: 'grid',
       imageSlots: [
         { x: 0.04, y: 0.04, w: 0.92, h: 0.48 },
         { x: 0.04, y: 0.54, w: 0.29, h: 0.28 },
@@ -73,8 +101,30 @@ window.Collage = window.Collage || {};
         { role: 'caption', x: 0.08, y: 0.88, w: 0.84, h: 0.08, fontSizePx: 11, weight: '400', align: 'center' },
       ],
     },
+    'grid-2x2': {
+      id: 'grid-2x2',
+      category: 'grid',
+      imageSlots: [
+        { x: 0.04, y: 0.04, w: 0.44, h: 0.44 },
+        { x: 0.52, y: 0.04, w: 0.44, h: 0.44 },
+        { x: 0.04, y: 0.52, w: 0.44, h: 0.44 },
+        { x: 0.52, y: 0.52, w: 0.44, h: 0.44 },
+      ],
+      textSlots: [],
+    },
+    'grid-row-3': {
+      id: 'grid-row-3',
+      category: 'grid',
+      imageSlots: [
+        { x: 0.03, y: 0.04, w: 0.293, h: 0.78 },
+        { x: 0.353, y: 0.04, w: 0.293, h: 0.78 },
+        { x: 0.677, y: 0.04, w: 0.293, h: 0.78 },
+      ],
+      textSlots: [],
+    },
     polaroid: {
       id: 'polaroid',
+      category: 'polaroid',
       imageSlots: [{ x: 0.14, y: 0.1, w: 0.72, h: 0.58, frame: 'polaroid', tilt: -2 }],
       textSlots: [
         { role: 'caption', x: 0.16, y: 0.72, w: 0.68, h: 0.08, fontSizePx: 11, weight: '400', align: 'center' },
@@ -82,6 +132,7 @@ window.Collage = window.Collage || {};
     },
     'polaroid-stack': {
       id: 'polaroid-stack',
+      category: 'polaroid',
       imageSlots: [
         { x: 0.12, y: 0.05, w: 0.76, h: 0.38, frame: 'polaroid', tilt: -3 },
         { x: 0.12, y: 0.48, w: 0.76, h: 0.38, frame: 'polaroid', tilt: 2 },
@@ -90,6 +141,7 @@ window.Collage = window.Collage || {};
     },
     'polaroid-trio': {
       id: 'polaroid-trio',
+      category: 'polaroid',
       imageSlots: [
         { x: 0.08, y: 0.06, w: 0.4, h: 0.36, frame: 'polaroid', tilt: -4 },
         { x: 0.52, y: 0.1, w: 0.4, h: 0.36, frame: 'polaroid', tilt: 3 },
@@ -98,6 +150,8 @@ window.Collage = window.Collage || {};
       textSlots: [],
     },
   };
+
+  C.ZINE_LAYOUT_CATEGORY_ORDER = ['cover', 'bleed', 'mat', 'framed', 'grid', 'polaroid'];
 
   C.getZineLayout = function getZineLayout(layoutId) {
     return C.ZINE_LAYOUTS[layoutId] || C.ZINE_LAYOUTS['photo-caption'];

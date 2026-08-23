@@ -256,6 +256,7 @@ window.Collage = window.Collage || {};
             const selected = selectedImageIndex === i;
             const tilt = slot.tilt || 0;
             const isPolaroid = slot.frame === 'polaroid';
+            const isBordered = slot.frame === 'border';
             return (
               <div
                 key={i}
@@ -293,6 +294,8 @@ window.Collage = window.Collage || {};
                     cursor: photo ? 'grab' : 'move',
                     outline: selected ? '2.5px solid ' + ACCENT : '2.5px solid transparent',
                     outlineOffset: '-2.5px',
+                    border: isBordered ? '3px solid ' + (slot.borderColor || '#000') : undefined,
+                    boxSizing: 'border-box',
                     borderRadius: resolved.gapPct > 0 ? 3 : 0,
                     display: 'flex',
                     alignItems: 'center',
@@ -302,7 +305,7 @@ window.Collage = window.Collage || {};
                 >
                   {photo && (
                     <div style={{ position: 'absolute', inset: 0, transform: photoTransformStyle(a), transformOrigin: 'center' }}>
-                      <img src={photo.url} draggable="false" alt="" style={{ width: '100%', height: '100%', objectFit: 'contain', userSelect: 'none', pointerEvents: 'none' }} />
+                      <img src={photo.url} draggable="false" alt="" style={{ width: '100%', height: '100%', objectFit: isBordered ? 'cover' : 'contain', userSelect: 'none', pointerEvents: 'none' }} />
                     </div>
                   )}
                   {!photo && <div style={{ fontSize: 26, color: 'oklch(65% 0.01 90)', pointerEvents: 'none' }}>+</div>}

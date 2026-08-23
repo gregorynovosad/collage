@@ -84,6 +84,22 @@ window.Collage = window.Collage || {};
           C.drawImageSlot(ctx, img, a, slotPx);
         }
         ctx.restore();
+      } else if (slot.frame === 'border') {
+        if (photo) {
+          var imgB = await C.loadImage(photo.url);
+          C.drawImageSlot(ctx, imgB, a, slotPx, 'cover');
+        }
+        var borderWidthPx = C.mmToPx(slot.borderWidthMm || 1.2, dpi);
+        ctx.save();
+        ctx.strokeStyle = slot.borderColor || '#000000';
+        ctx.lineWidth = borderWidthPx;
+        ctx.strokeRect(
+          slotPx.cellX + borderWidthPx / 2,
+          slotPx.cellY + borderWidthPx / 2,
+          slotPx.cellW - borderWidthPx,
+          slotPx.cellH - borderWidthPx
+        );
+        ctx.restore();
       } else if (photo) {
         var img2 = await C.loadImage(photo.url);
         C.drawImageSlot(ctx, img2, a, slotPx);

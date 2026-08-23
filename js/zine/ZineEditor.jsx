@@ -404,17 +404,28 @@ window.Collage = window.Collage || {};
 
             <div>
               <div className="app-panel-header">{z.pageLayout}</div>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-                {layoutIds.map(id => (
-                  <LayoutThumb
-                    key={id}
-                    layoutId={id}
-                    selected={page && page.layoutId === id}
-                    label={z.layouts[id] || id}
-                    onClick={() => onChangeLayout(id)}
-                  />
-                ))}
-              </div>
+              {C.ZINE_LAYOUT_CATEGORY_ORDER.map(cat => {
+                const idsInCategory = layoutIds.filter(id => C.getZineLayout(id).category === cat);
+                if (!idsInCategory.length) return null;
+                return (
+                  <div key={cat} style={{ marginBottom: 14 }}>
+                    <div style={{ fontSize: 10.5, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'oklch(58% 0.01 90)', marginBottom: 6 }}>
+                      {z.layoutCategories[cat] || cat}
+                    </div>
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                      {idsInCategory.map(id => (
+                        <LayoutThumb
+                          key={id}
+                          layoutId={id}
+                          selected={page && page.layoutId === id}
+                          label={z.layouts[id] || id}
+                          onClick={() => onChangeLayout(id)}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                );
+              })}
             </div>
 
             <div>

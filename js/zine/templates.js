@@ -10,7 +10,14 @@ window.Collage = window.Collage || {};
       fontFamily: "Helvetica, 'Helvetica Neue', Arial, sans-serif",
       gapUnits: 0,
       coverLayoutId: 'cover-hero',
-      contentLayoutIds: ['photo-caption', 'single-full', 'split-h', 'split-v'],
+      contentLayoutIds: [
+        'photo-caption', 'single-full',
+        'single-mat', 'single-mat-caption',
+        'single-framed',
+        'split-h', 'split-v', 'big-top', 'hero-strip', 'grid-2x2', 'grid-row-3',
+        'polaroid', 'polaroid-stack', 'polaroid-trio',
+        'travel-cover',
+      ],
       backLayoutId: 'photo-caption',
       textDefaults: {
         title: { fontSizePx: 18, weight: '700', align: 'center' },
