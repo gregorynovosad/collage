@@ -161,10 +161,11 @@ window.Collage = window.Collage || {};
     pdf.save(safeTitle + '.pdf');
   };
 
-  /** Pad page count to multiple of 4 for saddle-stitch. */
-  C.padPagesForImposition = function padPagesForImposition(pages, paperColor) {
+  /** Pad page count to a multiple (4 for a single-fold sheet, 8 for a4-quarto). */
+  C.padPagesForImposition = function padPagesForImposition(pages, paperColor, multiple) {
+    multiple = multiple || 4;
     var next = pages.slice();
-    while (next.length % 4 !== 0) {
+    while (next.length % multiple !== 0) {
       next.push(C.createPage({
         type: 'content',
         layoutId: 'single-full',
@@ -180,65 +181,83 @@ window.Collage = window.Collage || {};
    * Sheet s (0-based), n pages (multiple of 4), 1-based page numbers:
    * front: left n-2s, right 2s+1
    * back:  left 2s+2, right n-2s-1
+   * Thin wrapper over the generalized C.globalPageForLocal (imposition.js) —
+   * kept as the correctness oracle that generalization is checked against.
    */
   C.imposedSheetOrder = function imposedSheetOrder(n) {
     var sheets = [];
     var sheetCount = n / 4;
     for (var s = 0; s < sheetCount; s++) {
       sheets.push({
-        front: { left: n - 2 * s, right: 2 * s + 1 },
-        back: { left: 2 * s + 2, right: n - 2 * s - 1 },
+        front: { left: C.globalPageForLocal(4, s, n, 4), right: C.globalPageForLocal(1, s, n, 4) },
+        back: { left: C.globalPageForLocal(2, s, n, 4), right: C.globalPageForLocal(3, s, n, 4) },
       });
     }
     return sheets;
   };
 
+  function drawGuide(pdf, g, pass) {
+    if (g.kind === 'fold' && pass === 'before') {
+      pdf.setDrawColor(210, 210, 210);
+      pdf.setLineWidth(0.1);
+      if (pdf.setLineDashPattern) pdf.setLineDashPattern([1, 1], 0);
+      pdf.line(g.x1, g.y1, g.x2, g.y2);
+    } else if (g.kind === 'cut') {
+      pdf.setDrawColor(190, 70, 70);
+      pdf.setLineWidth(pass === 'before' ? 0.4 : 0.35);
+      if (pdf.setLineDashPattern) pdf.setLineDashPattern([2.5, 1.5], 0);
+      pdf.line(g.x1, g.y1, g.x2, g.y2);
+      if (pass === 'before') {
+        if (pdf.setLineDashPattern) pdf.setLineDashPattern([], 0);
+        pdf.setFontSize(6);
+        pdf.setTextColor(190, 70, 70);
+        pdf.text('CUT / COUPER', (g.x1 + g.x2) / 2, g.y1 - 1.2, { align: 'center' });
+      }
+    }
+  }
+
+  function drawGuides(pdf, guides, pass) {
+    guides.forEach(function (g) { drawGuide(pdf, g, pass); });
+    if (pdf.setLineDashPattern) pdf.setLineDashPattern([], 0);
+  }
+
   C.exportImposedPdf = async function exportImposedPdf(project, photos) {
     var JsPDF = getJsPDF();
     if (!JsPDF) throw new Error('jsPDF not loaded');
     var style = C.getZineStyle(project.styleId);
-    var padded = C.padPagesForImposition(project.pages, style.paperColor);
-    var n = padded.length;
-    var sheets = C.imposedSheetOrder(n);
     var fmt = C.resolveZineFormat(project.format);
-    // Parent sheet: two pages side by side (A5 → A4 landscape = 297×210)
-    var sheetW = fmt.widthMm * 2;
-    var sheetH = fmt.heightMm;
-    var bleedMm = (project.export && project.export.bleedMm) || 0;
-    // For imposition we render trim pages without extra sheet bleed for simplicity
+    var padded = C.padPagesForImposition(project.pages, style.paperColor, C.pageMultipleFor(fmt));
+    var plan = C.buildSheetPlan(project, padded.length);
+    var sheetW = plan.sides[0].sheetMm.w;
+    var sheetH = plan.sides[0].sheetMm.h;
+
     var pdf = new JsPDF({
       orientation: sheetW >= sheetH ? 'landscape' : 'portrait',
       unit: 'mm',
       format: [sheetW, sheetH],
     });
 
-    async function drawHalf(pageIndex1Based, xMm) {
-      if (pageIndex1Based < 1 || pageIndex1Based > n) return;
-      var page = padded[pageIndex1Based - 1];
-      var canvas = await C.renderPageToCanvas(
-        Object.assign({}, project, { pages: padded }),
-        page,
-        photos,
-        { bleedMm: 0, dpi: 180 }
-      );
-      var data = canvas.toDataURL('image/jpeg', 0.9);
-      pdf.addImage(data, 'JPEG', xMm, 0, fmt.widthMm, fmt.heightMm);
-    }
-
-    var first = true;
-    for (var i = 0; i < sheets.length; i++) {
-      var sheet = sheets[i];
-      if (!first) pdf.addPage([sheetW, sheetH], sheetW >= sheetH ? 'landscape' : 'portrait');
-      first = false;
-      await drawHalf(sheet.front.left, 0);
-      await drawHalf(sheet.front.right, fmt.widthMm);
-      pdf.addPage([sheetW, sheetH], sheetW >= sheetH ? 'landscape' : 'portrait');
-      await drawHalf(sheet.back.left, 0);
-      await drawHalf(sheet.back.right, fmt.widthMm);
+    for (var i = 0; i < plan.sides.length; i++) {
+      var side = plan.sides[i];
+      if (i > 0) pdf.addPage([sheetW, sheetH], sheetW >= sheetH ? 'landscape' : 'portrait');
+      drawGuides(pdf, side.guides, 'before');
+      for (var c = 0; c < side.cells.length; c++) {
+        var cell = side.cells[c];
+        var page = padded[cell.globalPage - 1];
+        var canvas = await C.renderPageToCanvas(
+          Object.assign({}, project, { format: fmt, pages: padded }),
+          page,
+          photos,
+          { bleedMm: 0, dpi: 180 }
+        );
+        var data = canvas.toDataURL('image/jpeg', 0.9);
+        pdf.addImage(data, 'JPEG', cell.xMm, cell.yMm, cell.wMm, cell.hMm);
+      }
+      drawGuides(pdf, side.guides, 'after');
     }
 
     var safeTitle = (project.title || 'zine').replace(/[^\w\-]+/g, '_').slice(0, 40);
-    pdf.save(safeTitle + '-booklet.pdf');
+    pdf.save(safeTitle + '-' + fmt.id + '.pdf');
   };
 
   /**

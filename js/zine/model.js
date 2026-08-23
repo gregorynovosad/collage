@@ -1,42 +1,129 @@
 window.Collage = window.Collage || {};
 
 (function (C) {
-  var ZINE_FORMATS = {
-    'a5-booklet': { id: 'a5-booklet', widthMm: 148, heightMm: 210 },
-    square: { id: 'square', widthMm: 210, heightMm: 210 },
-    // One A4 landscape sheet → 8 panels (297/4 × 210/2 mm). Export locks to onesheet PDF.
-    'a4-fold': { id: 'a4-fold', widthMm: 74.25, heightMm: 105, onesheet: true },
+  /**
+   * Each preset bundles a trim size with a concrete print mechanic, so the
+   * UI never offers a combination that doesn't correspond to a real,
+   * physical way of printing it on A4 paper.
+   *
+   * mechanic: 'sequential' (flat, one page per sheet, no folding) |
+   *           'onesheet' (single A4 sheet, fold + center cut, no staple) |
+   *           'imposed' (saddle-stitch booklet: fold + staple, duplex)
+   *
+   * imposition.folds records the physical fold order for 'imposed' presets;
+   * the LAST fold is always the spine. For a6-booklet-a4 this is
+   * [{axis:'y'}, {axis:'x'}] — fold the head (horizontal) crease first,
+   * then the spine (vertical) crease last, so the spine ends up on the
+   * left like a normal book and the head crease is the one that needs
+   * trimming open (needsTrim/trimEdge).
+   */
+  var ZINE_PRESETS = {
+    'a5-booklet-a4': {
+      id: 'a5-booklet-a4', group: 'stapled',
+      widthMm: 148, heightMm: 210, orientation: 'portrait',
+      mechanic: 'imposed', sheet: { widthMm: 297, heightMm: 210 },
+      imposition: { cols: 2, rows: 1, pagesPerSheet: 4, folds: [{ axis: 'x' }], duplexFlip: 'short', sided: 'duplex' },
+      pageMultiple: 4, maxPages: Infinity, needsTrim: false,
+    },
+    'a5l-booklet-a4': {
+      id: 'a5l-booklet-a4', group: 'stapled',
+      widthMm: 210, heightMm: 148, orientation: 'landscape',
+      mechanic: 'imposed', sheet: { widthMm: 210, heightMm: 297 },
+      imposition: { cols: 1, rows: 2, pagesPerSheet: 4, folds: [{ axis: 'y' }], duplexFlip: 'short', sided: 'duplex' },
+      pageMultiple: 4, maxPages: Infinity, needsTrim: false,
+    },
+    'a6-booklet-a4': {
+      id: 'a6-booklet-a4', group: 'stapled',
+      widthMm: 148, heightMm: 105, orientation: 'landscape',
+      mechanic: 'imposed', sheet: { widthMm: 297, heightMm: 210 },
+      imposition: { cols: 2, rows: 2, pagesPerSheet: 8, folds: [{ axis: 'y' }, { axis: 'x' }], duplexFlip: 'short', sided: 'duplex' },
+      pageMultiple: 8, maxPages: Infinity, needsTrim: true, trimEdge: 'head',
+    },
+    'a4-onesheet-8p': {
+      id: 'a4-onesheet-8p', group: 'onesheet',
+      widthMm: 74.25, heightMm: 105, orientation: 'portrait',
+      mechanic: 'onesheet', sheet: { widthMm: 297, heightMm: 210 },
+      imposition: { cols: 4, rows: 2, pagesPerSheet: 8, folds: [], duplexFlip: null, sided: 'single' },
+      pageMultiple: 8, maxPages: 8, needsTrim: false,
+    },
+    'a5-flat': {
+      id: 'a5-flat', group: 'flat',
+      widthMm: 148, heightMm: 210, orientation: 'portrait',
+      mechanic: 'sequential', sheet: null, imposition: null,
+      pageMultiple: 1, maxPages: Infinity, needsTrim: false,
+    },
+    'square-flat': {
+      id: 'square-flat', group: 'flat',
+      widthMm: 210, heightMm: 210, orientation: 'square',
+      mechanic: 'sequential', sheet: null, imposition: null,
+      pageMultiple: 1, maxPages: Infinity, needsTrim: false,
+    },
+    'custom-flat': {
+      id: 'custom-flat', group: 'flat',
+      widthMm: 148, heightMm: 210, orientation: 'portrait',
+      mechanic: 'sequential', sheet: null, imposition: null,
+      pageMultiple: 1, maxPages: Infinity, needsTrim: false, custom: true,
+    },
   };
 
-  C.ZINE_FORMATS = ZINE_FORMATS;
+  C.ZINE_FORMATS = ZINE_PRESETS;
+
+  C.ZINE_PRESET_GROUPS = [
+    { key: 'stapled', ids: ['a5-booklet-a4', 'a5l-booklet-a4', 'a6-booklet-a4'] },
+    { key: 'onesheet', ids: ['a4-onesheet-8p'] },
+    { key: 'flat', ids: ['a5-flat', 'square-flat', 'custom-flat'] },
+  ];
+
+  /** Old format ids, kept resolvable so any hand-authored default still works. */
+  var LEGACY_FORMAT_IDS = {
+    'a5-booklet': 'a5-booklet-a4',
+    'a4-fold': 'a4-onesheet-8p',
+    square: 'square-flat',
+    custom: 'custom-flat',
+  };
 
   C.resolveZineFormat = function resolveZineFormat(format) {
-    if (!format) return Object.assign({}, ZINE_FORMATS['a5-booklet']);
-    if (format.id === 'custom') {
-      return {
-        id: 'custom',
-        widthMm: Math.max(50, Number(format.widthMm) || 148),
-        heightMm: Math.max(50, Number(format.heightMm) || 210),
-      };
+    if (!format) return Object.assign({}, ZINE_PRESETS['a5-booklet-a4']);
+    var id = LEGACY_FORMAT_IDS[format.id] || format.id;
+    var preset = ZINE_PRESETS[id] || ZINE_PRESETS['a5-booklet-a4'];
+    if (preset.custom) {
+      return Object.assign({}, preset, {
+        widthMm: C.clamp(Number(format.widthMm) || preset.widthMm, 50, 500),
+        heightMm: C.clamp(Number(format.heightMm) || preset.heightMm, 50, 500),
+      });
     }
-    var preset = ZINE_FORMATS[format.id] || ZINE_FORMATS['a5-booklet'];
     return Object.assign({}, preset);
   };
 
+  C.mechanicFor = function mechanicFor(format) {
+    return C.resolveZineFormat(format).mechanic;
+  };
+
   C.isOnesheetFormat = function isOnesheetFormat(format) {
-    var f = C.resolveZineFormat(format);
-    return !!(f && (f.id === 'a4-fold' || f.onesheet));
+    return C.mechanicFor(format) === 'onesheet';
   };
 
   /** Classic one-sheet A4 fold has exactly 8 panels. */
   C.ONESHEET_MAX_PAGES = 8;
 
   C.maxPagesForFormat = function maxPagesForFormat(format) {
-    return C.isOnesheetFormat(format) ? C.ONESHEET_MAX_PAGES : Infinity;
+    return C.resolveZineFormat(format).maxPages;
   };
 
-  C.effectiveMaxPages = function effectiveMaxPages(format) {
-    return C.isOnesheetFormat(format) ? C.ONESHEET_MAX_PAGES : Infinity;
+  C.pageMultipleFor = function pageMultipleFor(format) {
+    return C.resolveZineFormat(format).pageMultiple || 1;
+  };
+
+  C.paddedPageCount = function paddedPageCount(n, format) {
+    var mult = C.pageMultipleFor(format);
+    if (mult <= 1) return n;
+    return Math.max(mult, Math.ceil(n / mult) * mult);
+  };
+
+  C.sheetCountFor = function sheetCountFor(n, format) {
+    var preset = C.resolveZineFormat(format);
+    var pagesPerSheet = (preset.imposition && preset.imposition.pagesPerSheet) || preset.pageMultiple || 1;
+    return C.paddedPageCount(n, format) / pagesPerSheet;
   };
 
   C.trimPagesToMax = function trimPagesToMax(pages, max) {
@@ -125,7 +212,7 @@ window.Collage = window.Collage || {};
 
   C.createZineProject = function createZineProject(opts) {
     opts = opts || {};
-    var format = C.resolveZineFormat(opts.format || { id: 'a5-booklet' });
+    var format = C.resolveZineFormat(opts.format || { id: 'a5-booklet-a4' });
     return {
       title: opts.title || 'Photo Zine',
       format: format,
@@ -135,7 +222,6 @@ window.Collage = window.Collage || {};
       export: Object.assign({
         marginMm: 0,
         bleedMm: 3,
-        pdfMode: 'sequential',
       }, opts.export || {}),
     };
   };

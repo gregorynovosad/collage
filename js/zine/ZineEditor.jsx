@@ -30,7 +30,6 @@ window.Collage = window.Collage || {};
     const [selectedImageIndex, setSelectedImageIndex] = useState(null);
     const [selectedTextId, setSelectedTextId] = useState(null);
     const [selectedStripPhoto, setSelectedStripPhoto] = useState(null);
-    const [pdfType, setPdfType] = useState('sequential');
     const [exporting, setExporting] = useState(false);
     const [filling, setFilling] = useState(false);
     const [showPreview, setShowPreview] = useState(false);
@@ -60,7 +59,7 @@ window.Collage = window.Collage || {};
     }, [project.gapUnits]);
 
     useEffect(() => {
-      const max = C.effectiveMaxPages(project.format);
+      const max = C.maxPagesForFormat(project.format);
       var next = selectedIndex;
       if (next >= project.pages.length) next = Math.max(0, project.pages.length - 1);
       if (isFinite(max) && next >= max) next = Math.max(0, max - 1);
@@ -82,12 +81,12 @@ window.Collage = window.Collage || {};
       });
     };
 
-    const maxPages = C.effectiveMaxPages(project.format);
+    const maxPages = C.maxPagesForFormat(project.format);
     const atPageLimit = project.pages.length >= maxPages;
-    const onesheetMode = C.isOnesheetFormat(project.format);
+    const mechanic = C.mechanicFor(project.format);
 
     const onAddPage = () => {
-      if (project.pages.length >= C.effectiveMaxPages(project.format)) return;
+      if (project.pages.length >= C.maxPagesForFormat(project.format)) return;
       const layoutId = style.contentLayoutIds[0] || 'photo-caption';
       let newPage = C.createPage({
         type: 'content',
@@ -111,7 +110,7 @@ window.Collage = window.Collage || {};
 
     const onDuplicatePage = () => {
       if (!page) return;
-      if (project.pages.length >= C.effectiveMaxPages(project.format)) return;
+      if (project.pages.length >= C.maxPagesForFormat(project.format)) return;
       const dup = C.duplicatePage(page);
       const pages = project.pages.slice();
       pages.splice(selectedIndex + 1, 0, dup);
@@ -162,9 +161,9 @@ window.Collage = window.Collage || {};
     const onChangeFormat = (id) => {
       setProject(prev => {
         var format;
-        if (id === 'custom') {
+        if (id === 'custom-flat') {
           format = C.resolveZineFormat({
-            id: 'custom',
+            id: 'custom-flat',
             widthMm: prev.format.widthMm || 148,
             heightMm: prev.format.heightMm || 210,
           });
@@ -282,10 +281,10 @@ window.Collage = window.Collage || {};
       setFilling(true);
       try {
         const analyses = await C.analyzePhotos(photos);
-        const max = C.effectiveMaxPages(project.format);
+        const max = C.maxPagesForFormat(project.format);
         const generated = C.generateZine({
           title: project.title,
-          format: onesheetMode ? C.resolveZineFormat({ id: 'a4-fold' }) : project.format,
+          format: project.format,
           styleId: 'minimal',
           gapUnits: project.gapUnits != null ? project.gapUnits : 0,
           photos: photos,
@@ -308,9 +307,8 @@ window.Collage = window.Collage || {};
     const exportPdf = async () => {
       setExporting(true);
       try {
-        const useOnesheet = C.isOnesheetFormat(project.format);
-        if (useOnesheet) await C.exportOneSheetA4Pdf(project, photos);
-        else if (pdfType === 'imposed') await C.exportImposedPdf(project, photos);
+        if (mechanic === 'onesheet') await C.exportOneSheetA4Pdf(project, photos);
+        else if (mechanic === 'imposed') await C.exportImposedPdf(project, photos);
         else await C.exportSequentialPdf(project, photos);
       } catch (err) {
         console.error(err);
@@ -343,50 +341,48 @@ window.Collage = window.Collage || {};
             <button onClick={() => onLangChange('ja')} style={{ padding: '6px 10px', fontSize: 12, fontWeight: lang === 'ja' ? 700 : 400, border: 'none', borderLeft: '1px solid oklch(88% 0.005 90)', background: lang === 'ja' ? 'oklch(94% 0.03 260)' : '#fff', color: lang === 'ja' ? ACCENT : 'inherit', cursor: 'pointer' }}>日本語</button>
           </div>
           <label style={{ display: 'flex', flexDirection: 'column', gap: 2, fontSize: 11, color: 'oklch(50% 0.01 90)' }}>
-            {z.sizeLabel}
+            {z.formatPresetLabel}
             <select className="app-select" value={formatId} onChange={e => onChangeFormat(e.target.value)}>
-              {['a5-booklet', 'a4-fold', 'square', 'custom'].map(id => (
-                <option key={id} value={id}>{z.sizes[id]}</option>
+              {C.ZINE_PRESET_GROUPS.map(g => (
+                <optgroup key={g.key} label={z.presetGroups[g.key]}>
+                  {g.ids.map(id => (
+                    <option key={id} value={id}>{z.presets[id]}</option>
+                  ))}
+                </optgroup>
               ))}
             </select>
           </label>
-          {formatId === 'custom' && (
+          {project.format.custom && (
             <>
               <label style={{ display: 'flex', flexDirection: 'column', gap: 2, fontSize: 11, color: 'oklch(50% 0.01 90)' }}>
                 {z.customWidth}
-                <input className="app-select" type="number" min="50" max="500" value={project.format.widthMm} onChange={e => setProject(prev => Object.assign({}, prev, { format: C.resolveZineFormat({ id: 'custom', widthMm: parseFloat(e.target.value) || 148, heightMm: prev.format.heightMm }) }))} style={{ width: 72 }} />
+                <input className="app-select" type="number" min="50" max="500" value={project.format.widthMm} onChange={e => setProject(prev => Object.assign({}, prev, { format: C.resolveZineFormat({ id: 'custom-flat', widthMm: parseFloat(e.target.value) || 148, heightMm: prev.format.heightMm }) }))} style={{ width: 72 }} />
               </label>
               <label style={{ display: 'flex', flexDirection: 'column', gap: 2, fontSize: 11, color: 'oklch(50% 0.01 90)' }}>
                 {z.customHeight}
-                <input className="app-select" type="number" min="50" max="500" value={project.format.heightMm} onChange={e => setProject(prev => Object.assign({}, prev, { format: C.resolveZineFormat({ id: 'custom', widthMm: prev.format.widthMm, heightMm: parseFloat(e.target.value) || 210 }) }))} style={{ width: 72 }} />
+                <input className="app-select" type="number" min="50" max="500" value={project.format.heightMm} onChange={e => setProject(prev => Object.assign({}, prev, { format: C.resolveZineFormat({ id: 'custom-flat', widthMm: prev.format.widthMm, heightMm: parseFloat(e.target.value) || 210 }) }))} style={{ width: 72 }} />
               </label>
             </>
           )}
-          <label style={{ display: 'flex', flexDirection: 'column', gap: 2, fontSize: 11, color: 'oklch(50% 0.01 90)' }}>
-            {z.printLayoutLabel}
-            {onesheetMode ? (
-              <div className="app-select" style={{ display: 'flex', alignItems: 'center', background: 'oklch(96% 0.003 90)', color: 'oklch(35% 0.01 90)', cursor: 'default' }}>
-                {z.pdfTypes.onesheet}
-              </div>
-            ) : (
-              <select
-                className="app-select"
-                value={pdfType}
-                onChange={e => setPdfType(e.target.value)}
-              >
-                <option value="sequential">{z.pdfTypes.sequential}</option>
-                <option value="imposed">{z.pdfTypes.imposed}</option>
-              </select>
-            )}
-          </label>
           <button type="button" className="app-btn" style={{ padding: '10px 12px', fontSize: 13 }} onClick={() => setShowPreview(true)}>{z.preview}</button>
           <button className="export-btn app-btn-primary" disabled={exporting} onClick={exportPdf} style={{ cursor: exporting ? 'default' : 'pointer' }}>
             {exporting ? z.exportingPdf : z.export}
           </button>
         </div>
-        {(onesheetMode || pdfType === 'imposed') && (
+        {mechanic !== 'sequential' && (
           <div style={{ padding: '4px 20px', fontSize: 11, color: 'oklch(55% 0.01 90)', background: 'oklch(98.5% 0.003 90)', borderBottom: '1px solid oklch(92% 0.005 90)', flexShrink: 0 }}>
-            {onesheetMode ? z.a4FoldHint : z.duplexHintShort}
+            {z.presetHints[formatId]}
+            {mechanic === 'imposed' && (() => {
+              const padded = C.paddedPageCount(project.pages.length, project.format);
+              const sheets = C.sheetCountFor(project.pages.length, project.format);
+              const blanks = padded - project.pages.length;
+              return (
+                <>
+                  {' · '}{project.pages.length}{blanks > 0 ? (' → ' + padded) : ''} {z.pagesLabel}
+                  {' · '}{sheets} {sheets > 1 ? z.sheetsLabel : z.sheetLabel}
+                </>
+              );
+            })()}
           </div>
         )}
 
@@ -518,7 +514,16 @@ window.Collage = window.Collage || {};
               onDuplicate={onDuplicatePage}
               onReorder={onReorder}
               canAdd={!atPageLimit}
-              pageCountLabel={Number.isFinite(maxPages) ? (project.pages.length + ' / ' + maxPages) : null}
+              pageCountLabel={
+                mechanic === 'onesheet'
+                  ? (project.pages.length + ' / ' + maxPages)
+                  : mechanic === 'imposed'
+                    ? (() => {
+                        const padded = C.paddedPageCount(project.pages.length, project.format);
+                        return padded === project.pages.length ? String(padded) : (project.pages.length + ' → ' + padded);
+                      })()
+                    : null
+              }
               lang={lang}
             />
 
@@ -606,7 +611,7 @@ window.Collage = window.Collage || {};
             onClick={() => setShowPreview(false)}
           >
             <div
-              style={{ background: '#fff', borderRadius: 10, width: onesheetMode ? 'min(900px, 100%)' : 'min(720px, 100%)', maxHeight: '90vh', display: 'flex', flexDirection: 'column', overflow: 'hidden', boxShadow: '0 8px 40px rgba(0,0,0,0.25)' }}
+              style={{ background: '#fff', borderRadius: 10, width: mechanic === 'sequential' ? 'min(720px, 100%)' : 'min(900px, 100%)', maxHeight: '90vh', display: 'flex', flexDirection: 'column', overflow: 'hidden', boxShadow: '0 8px 40px rgba(0,0,0,0.25)' }}
               onClick={e => e.stopPropagation()}
             >
               <div style={{ display: 'flex', alignItems: 'center', padding: '12px 16px', borderBottom: '1px solid oklch(90% 0.005 90)' }}>
@@ -615,7 +620,7 @@ window.Collage = window.Collage || {};
                 <button type="button" className="app-btn" onClick={() => setShowPreview(false)}>{z.closePreview}</button>
               </div>
               <div style={{ overflow: 'auto', minHeight: 0, flex: 1 }}>
-                <C.ZinePreview project={project} photos={photos} lang={lang} onesheet={onesheetMode} />
+                <C.ZinePreview project={project} photos={photos} lang={lang} />
               </div>
             </div>
           </div>

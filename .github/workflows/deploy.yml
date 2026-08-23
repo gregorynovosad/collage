@@ -42,6 +42,7 @@ jobs:
           rsync -avz --delete \
             --exclude ".git" \
             --exclude ".github" \
+            --exclude "dev" \
             -e "ssh -i $HOME/.ssh/deploy-key -o UserKnownHostsFile=$HOME/.ssh/known_hosts" \
             ./ deploy@"$DEPLOY_HOST":
 

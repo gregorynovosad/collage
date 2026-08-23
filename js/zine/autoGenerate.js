@@ -119,7 +119,7 @@ window.Collage = window.Collage || {};
     var title = opts.title || 'Mon zine';
     var project = C.createZineProject({
       title: title,
-      format: opts.format || { id: 'a5-booklet' },
+      format: opts.format || { id: 'a5-booklet-a4' },
       styleId: style.id,
       gapUnits: opts.gapUnits != null ? opts.gapUnits : style.gapUnits,
       export: opts.export,
