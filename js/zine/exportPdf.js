@@ -81,12 +81,12 @@ window.Collage = window.Collage || {};
         drawPolaroidFrame(ctx, slotPx, resolved.frameColor);
         if (photo) {
           var img = await C.loadImage(photo.url);
-          C.drawImageSlot(ctx, img, a, slotPx, 'cover');
+          C.drawImageSlot(ctx, img, a, slotPx);
         }
         ctx.restore();
       } else if (photo) {
         var img2 = await C.loadImage(photo.url);
-        C.drawImageSlot(ctx, img2, a, slotPx, 'cover');
+        C.drawImageSlot(ctx, img2, a, slotPx);
       }
     }
 
