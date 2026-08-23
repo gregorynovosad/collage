@@ -23,6 +23,31 @@ window.Collage = window.Collage || {};
     );
   }
 
+  /** Page-level toggle for the 2-page spread, shown alongside the layout thumbnails so it's discoverable without needing a photo assigned first. Greyed out with a title tooltip when the current page can't spread. */
+  function SpreadTemplateThumb({ selected, disabled, label, hint, onClick }) {
+    return (
+      <button
+        type="button"
+        onClick={disabled ? undefined : onClick}
+        disabled={disabled}
+        title={hint}
+        style={{
+          padding: 6, borderRadius: 8,
+          border: '1px solid ' + (selected ? ACCENT : 'transparent'),
+          background: selected ? 'oklch(94% 0.03 260)' : 'transparent',
+          cursor: disabled ? 'not-allowed' : 'pointer',
+          opacity: disabled ? 0.4 : 1,
+        }}
+      >
+        <div style={{ position: 'relative', width: '100%', aspectRatio: '3/4', background: 'oklch(93% 0.005 90)', borderRadius: 3, overflow: 'hidden', display: 'flex' }}>
+          <div style={{ flex: 1, background: '#fff', borderRight: '1.5px dashed oklch(80% 0.01 90)' }} />
+          <div style={{ flex: 1, background: '#fff' }} />
+        </div>
+        <div style={{ fontSize: 10.5, marginTop: 5, color: 'oklch(40% 0.01 90)', textAlign: 'center', lineHeight: 1.2 }}>{label}</div>
+      </button>
+    );
+  }
+
   function ZineEditor({ lang, onLangChange, modeSwitch, project, setProject, photos, setPhotos, onResetZine }) {
     const t = C.STRINGS[lang];
     const z = t.zine;
@@ -65,18 +90,37 @@ window.Collage = window.Collage || {};
       if (isFinite(max) && next >= max) next = Math.max(0, max - 1);
       if (next !== selectedIndex) setSelectedIndex(next);
       if (isFinite(max) && project.pages.length > max) {
-        setProject(prev => Object.assign({}, prev, { pages: C.trimPagesToMax(prev.pages, max) }));
+        setProject(prev => Object.assign({}, prev, { pages: C.repairZineSpreads(C.trimPagesToMax(prev.pages, max), prev.format) }));
       }
     }, [project.format && project.format.id, project.pages.length, selectedIndex]);
 
     const updatePages = (pages) => {
-      setProject(prev => Object.assign({}, prev, { pages: pages }));
+      setProject(prev => Object.assign({}, prev, { pages: C.repairZineSpreads(pages, prev.format) }));
     };
 
     const updatePage = (index, updater) => {
       setProject(prev => {
         const pages = prev.pages.slice();
         pages[index] = typeof updater === 'function' ? updater(pages[index]) : updater;
+        return Object.assign({}, prev, { pages: pages });
+      });
+    };
+
+    /** Clears the spread marker (and re-centers pan/zoom) on this page and its facing partner, so neither is left showing half a photo with no match. */
+    const unlinkSpread = (index) => {
+      const pair = C.spreadPairFor(project.pages, index);
+      setProject(prev => {
+        const pages = prev.pages.slice();
+        const clear = (idx) => {
+          if (idx == null || !pages[idx]) return;
+          const a = pages[idx].images && pages[idx].images[0];
+          if (!a || !a.spread) return;
+          const images = Object.assign({}, pages[idx].images);
+          images[0] = Object.assign({}, a, { spread: null, panX: 0, panY: 0, zoom: 1, rot: 0 });
+          pages[idx] = Object.assign({}, pages[idx], { images: images });
+        };
+        clear(index);
+        if (pair) clear(pair.partnerIndex);
         return Object.assign({}, prev, { pages: pages });
       });
     };
@@ -124,6 +168,9 @@ window.Collage = window.Collage || {};
     };
 
     const onChangeLayout = (layoutId) => {
+      if (page && page.layoutId !== layoutId && page.images && page.images[0] && page.images[0].spread) {
+        unlinkSpread(selectedIndex);
+      }
       updatePage(selectedIndex, (p) => {
         let next = Object.assign({}, p, { layoutId: layoutId, imageFrames: undefined });
         next = C.applyLayoutTexts(next, style, project.title);
@@ -139,9 +186,15 @@ window.Collage = window.Collage || {};
     };
 
     const onUpdateFrame = (slotIndex, frame) => {
+      const clamped = C.clampImageFrame(frame);
+      const isRealResize = !(clamped.x === 0 && clamped.y === 0 && clamped.w === 1 && clamped.h === 1);
+      if (isRealResize && slotIndex === 0 && page && page.images && page.images[0] && page.images[0].spread) {
+        // A no-op frame (still x0,y0,w1,h1) can fire from a plain click on an empty slot — only a genuine resize should break the spread.
+        unlinkSpread(selectedIndex);
+      }
       updatePage(selectedIndex, (p) => {
         const imageFrames = Object.assign({}, p.imageFrames);
-        imageFrames[slotIndex] = C.clampImageFrame(frame);
+        imageFrames[slotIndex] = clamped;
         return Object.assign({}, p, { imageFrames: imageFrames });
       });
     };
@@ -173,25 +226,91 @@ window.Collage = window.Collage || {};
         var pages = prev.pages;
         var max = C.maxPagesForFormat(format);
         if (pages.length > max) pages = pages.slice(0, max);
+        pages = C.repairZineSpreads(pages, format);
         return Object.assign({}, prev, { format: format, pages: pages });
       });
     };
 
     const onUpdateImage = (slotIndex, patch) => {
+      const spreadPartner = slotIndex === 0 && page && page.images && page.images[0] && page.images[0].spread
+        ? C.spreadPairFor(project.pages, selectedIndex)
+        : null;
       updatePage(selectedIndex, (p) => {
         const images = Object.assign({}, p.images);
         images[slotIndex] = Object.assign({}, images[slotIndex] || C.defaultAssignment(null), patch);
         return Object.assign({}, p, { images: images });
       });
+      if (spreadPartner) {
+        updatePage(spreadPartner.partnerIndex, (p) => {
+          const images = Object.assign({}, p.images);
+          images[0] = Object.assign({}, images[0] || C.defaultAssignment(null), patch);
+          return Object.assign({}, p, { images: images });
+        });
+      }
     };
 
     const onAssignPhoto = (slotIndex, photoId) => {
+      const existing = slotIndex === 0 && page && page.images && page.images[0];
+      if (existing && existing.spread && !existing.photoId) {
+        // Empty half of an already-templated spread: fill both sides with the new photo instead of unlinking.
+        const pair = C.spreadPairFor(project.pages, selectedIndex);
+        const fill = { photoId: photoId, panX: 0, panY: 0, zoom: 1, rot: 0 };
+        updatePage(selectedIndex, (p) => {
+          const images = Object.assign({}, p.images);
+          images[0] = Object.assign({}, images[0], fill);
+          return Object.assign({}, p, { images: images });
+        });
+        if (pair) {
+          updatePage(pair.partnerIndex, (p) => {
+            const images = Object.assign({}, p.images);
+            images[0] = Object.assign({}, images[0], fill);
+            return Object.assign({}, p, { images: images });
+          });
+        }
+        setSelectedImageIndex(slotIndex);
+        return;
+      }
+      if (existing && existing.spread) {
+        // Replacing a photo already in an active spread is ambiguous — break the link instead of guessing.
+        unlinkSpread(selectedIndex);
+      }
       updatePage(selectedIndex, (p) => {
         const images = Object.assign({}, p.images);
         images[slotIndex] = C.defaultAssignment(photoId);
         return Object.assign({}, p, { images: images });
       });
       setSelectedImageIndex(slotIndex);
+    };
+
+    /** Toggles a full-bleed page between a normal single page and a 2-page spread shared with the facing page. Works whether or not a photo is assigned yet, so it can be applied as a page template before filling it in. */
+    const onToggleSpread = () => {
+      if (!page) return;
+      const a0 = page.images && page.images[0];
+      if (a0 && a0.spread) {
+        unlinkSpread(selectedIndex);
+        return;
+      }
+      const pair = C.spreadPairFor(project.pages, selectedIndex);
+      if (!pair) return;
+      setProject(prev => {
+        const pages = prev.pages.slice();
+        const leftIdx = pair.role === 'left' ? selectedIndex : pair.partnerIndex;
+        const rightIdx = pair.role === 'left' ? pair.partnerIndex : selectedIndex;
+        const src = (pages[selectedIndex].images && pages[selectedIndex].images[0]) || {};
+        const shared = { photoId: src.photoId || null, panX: src.panX || 0, panY: src.panY || 0, zoom: src.zoom || 1, rot: src.rot || 0 };
+        const setSide = (idx, side) => {
+          var base = pages[idx];
+          var next = base.layoutId === 'single-full'
+            ? Object.assign({}, base)
+            : C.applyLayoutTexts(Object.assign({}, base, { layoutId: 'single-full' }), style, prev.title);
+          next.images = { 0: Object.assign({}, shared, { spread: side }) };
+          delete next.imageFrames;
+          pages[idx] = next;
+        };
+        setSide(leftIdx, 'left');
+        setSide(rightIdx, 'right');
+        return Object.assign({}, prev, { pages: C.repairZineSpreads(pages, prev.format) });
+      });
     };
 
     const fillEmptySlotsOnPage = (pageObj, photoList, startAt) => {
@@ -224,8 +343,12 @@ window.Collage = window.Collage || {};
       const newPhotos = files.map(f => ({ id: C.nextPhotoId(), url: URL.createObjectURL(f), file: f }));
       setPhotos(prev => prev.concat(newPhotos));
       const slot = pendingSlotRef.current;
+      const emptySpreadSlot = page && page.images && page.images[0] && page.images[0].spread && !page.images[0].photoId;
       if (slot != null && newPhotos[0]) {
         onAssignPhoto(slot, newPhotos[0].id);
+      } else if (emptySpreadSlot && newPhotos[0]) {
+        // fillEmptySlotsOnPage below would skip this slot (it already holds a spread placeholder), so route through onAssignPhoto to fill and sync the facing page.
+        onAssignPhoto(0, newPhotos[0].id);
       } else if (page) {
         // Fill empty slots on current page like Collage
         setProject(prev => {
@@ -265,6 +388,20 @@ window.Collage = window.Collage || {};
     const selectedFrame = page && selectedImageIndex != null
       ? C.resolvePageLayout(page, style, project).imageSlots[selectedImageIndex]
       : null;
+    const isSpreadActive = !!(selectedImage && selectedImage.spread);
+    const spreadPair = page ? C.spreadPairFor(project.pages, selectedIndex) : null;
+    const canOfferSpread = mechanic !== 'onesheet' && !!spreadPair && page && C.pageIsFullBleedSingle(page);
+
+    // Page-level spread status, independent of which slot is selected — drives the "Double page" template thumbnail and its helper text.
+    const pageSpreadActive = !!(page && page.images && page.images[0] && page.images[0].spread);
+    const spreadTemplateDisabled = mechanic === 'onesheet' || (!pageSpreadActive && !spreadPair);
+    const spreadStatusMessage = (() => {
+      if (mechanic === 'onesheet') return z.spreadUnavailableFormat;
+      if (pageSpreadActive) return z.spreadHintActive.replace('{page}', String(spreadPair ? spreadPair.partnerIndex + 1 : ''));
+      if (selectedIndex === 0) return z.spreadUnavailableCover;
+      if (!spreadPair) return z.spreadUnavailableNoPartner;
+      return z.spreadReady.replace('{page}', String(spreadPair.partnerIndex + 1));
+    })();
 
     const updateText = (patch) => {
       updatePage(selectedIndex, (p) => {
@@ -422,6 +559,23 @@ window.Collage = window.Collage || {};
                   </div>
                 );
               })}
+              <div style={{ marginBottom: 14 }}>
+                <div style={{ fontSize: 10.5, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'oklch(58% 0.01 90)', marginBottom: 6 }}>
+                  {z.spreadCategoryLabel}
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                  <SpreadTemplateThumb
+                    selected={pageSpreadActive}
+                    disabled={spreadTemplateDisabled}
+                    label={z.spreadTemplateLabel}
+                    hint={spreadStatusMessage}
+                    onClick={onToggleSpread}
+                  />
+                </div>
+                <div style={{ fontSize: 11, color: 'oklch(55% 0.01 90)', lineHeight: 1.4, marginTop: 6 }}>
+                  {spreadStatusMessage}
+                </div>
+              </div>
             </div>
 
             <div>
@@ -565,10 +719,28 @@ window.Collage = window.Collage || {};
                       <button type="button" onClick={() => onAddPhotoFile(selectedImageIndex)} className="app-btn" style={{ flex: 1 }}>{t.replace}</button>
                       <button type="button" onClick={() => onUpdateImage(selectedImageIndex, { panX: 0, panY: 0, zoom: 1, rot: 0 })} className="app-btn" style={{ flex: 1 }}>{t.reset}</button>
                     </div>
+                    {selectedImageIndex === 0 && (canOfferSpread || isSpreadActive) && (
+                      <div style={{ borderTop: '1px solid oklch(90% 0.005 90)', paddingTop: 14, display: 'flex', flexDirection: 'column', gap: 8 }}>
+                        <button
+                          type="button"
+                          className="app-btn"
+                          onClick={onToggleSpread}
+                          style={isSpreadActive ? { borderColor: ACCENT, color: ACCENT } : undefined}
+                        >{isSpreadActive ? z.spreadOff : z.spreadOn}</button>
+                        <div style={{ fontSize: 11.5, color: 'oklch(55% 0.01 90)', lineHeight: 1.5 }}>
+                          {isSpreadActive && spreadPair
+                            ? z.spreadHintActive.replace('{page}', String(spreadPair.partnerIndex + 1))
+                            : z.spreadHint}
+                        </div>
+                      </div>
+                    )}
                     <button
                       type="button"
                       className="app-btn-danger"
                       onClick={() => {
+                        if (selectedImageIndex === 0 && page.images[0] && page.images[0].spread) {
+                          unlinkSpread(selectedIndex);
+                        }
                         updatePage(selectedIndex, (p) => {
                           const images = Object.assign({}, p.images);
                           delete images[selectedImageIndex];

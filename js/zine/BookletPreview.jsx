@@ -43,7 +43,7 @@ window.Collage = window.Collage || {};
                   inset: isPolaroid ? 0 : ((resolved.gapPct * 100) + '%'),
                   overflow: 'hidden',
                 }}>
-                  <div style={{ position: 'absolute', inset: 0, transform: C.photoTransformStyle(a), transformOrigin: 'center' }}>
+                  <div style={Object.assign({}, C.spreadWrapperStyle(a && a.spread), { transform: C.photoTransformStyle(a), transformOrigin: 'center' })}>
                     <img src={photo.url} alt="" style={{ width: '100%', height: '100%', objectFit: isBordered ? 'cover' : 'contain' }} />
                   </div>
                 </div>

@@ -53,6 +53,7 @@ window.Collage = window.Collage || {};
             firstImg = photos.find(function (p) { return p.id === a.photoId; });
           }
           var selected = selectedIndex === i;
+          var spreadSide = page.images && page.images[0] && page.images[0].spread;
           return (
             <div
               key={page.id}
@@ -81,6 +82,20 @@ window.Collage = window.Collage || {};
               <div style={{ position: 'absolute', left: 0, right: 0, bottom: 0, padding: '1px 2px', background: 'rgba(0,0,0,0.5)', color: '#fff', fontSize: 8, textAlign: 'center', lineHeight: 1.2 }}>
                 {pageLabel(page, i, z)}
               </div>
+              {spreadSide && (
+                <div style={{
+                  position: 'absolute',
+                  top: 2,
+                  left: spreadSide === 'left' ? 'auto' : 2,
+                  right: spreadSide === 'left' ? 2 : 'auto',
+                  fontSize: 9,
+                  lineHeight: 1,
+                  color: '#fff',
+                  background: 'rgba(0,0,0,0.55)',
+                  borderRadius: 3,
+                  padding: '1px 2px',
+                }}>{spreadSide === 'left' ? '→' : '←'}</div>
+              )}
             </div>
           );
         })}

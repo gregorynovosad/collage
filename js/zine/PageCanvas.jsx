@@ -304,7 +304,7 @@ window.Collage = window.Collage || {};
                   }}
                 >
                   {photo && (
-                    <div style={{ position: 'absolute', inset: 0, transform: photoTransformStyle(a), transformOrigin: 'center' }}>
+                    <div style={Object.assign({}, C.spreadWrapperStyle(a && a.spread), { transform: photoTransformStyle(a), transformOrigin: 'center' })}>
                       <img src={photo.url} draggable="false" alt="" style={{ width: '100%', height: '100%', objectFit: isBordered ? 'cover' : 'contain', userSelect: 'none', pointerEvents: 'none' }} />
                     </div>
                   )}

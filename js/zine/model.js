@@ -210,6 +210,52 @@ window.Collage = window.Collage || {};
     return next;
   };
 
+  /**
+   * A spread photo bleeds across two facing pages (e.g. page 2 = left half,
+   * page 3 = right half) so it reads as one continuous image once the
+   * booklet is folded/stapled, even though each half prints on its own
+   * separate page. Facing pairs follow standard book pagination: page 1
+   * (the cover) is always alone; even pages are the left half of a spread
+   * with the next (odd) page as the right half.
+   */
+  C.spreadPairFor = function spreadPairFor(pages, index) {
+    if (index == null || index <= 0) return null;
+    var pageNumber = index + 1;
+    var role = pageNumber % 2 === 0 ? 'left' : 'right';
+    var partnerIndex = role === 'left' ? index + 1 : index - 1;
+    if (partnerIndex < 0 || partnerIndex >= pages.length) return null;
+    return { role: role, partnerIndex: partnerIndex };
+  };
+
+  /** True if the page's layout is a single image slot whose EFFECTIVE geometry (after any per-slot frame override) still fills the whole trim area — the only shape a spread photo can occupy. */
+  C.pageIsFullBleedSingle = function pageIsFullBleedSingle(page) {
+    var layout = C.getZineLayout(page.layoutId);
+    if (!layout || layout.imageSlots.length !== 1) return false;
+    var raw = layout.imageSlots[0];
+    var override = page.imageFrames && (page.imageFrames[0] || page.imageFrames['0']);
+    var s = override ? Object.assign({}, raw, override) : raw;
+    return s.x === 0 && s.y === 0 && s.w === 1 && s.h === 1;
+  };
+
+  /** Strips spread markers left dangling by page add/delete/reorder/format changes, so a "spread" always means a real, matching facing-page pair. */
+  C.repairZineSpreads = function repairZineSpreads(pages, format) {
+    var onesheet = C.mechanicFor(format) === 'onesheet';
+    return pages.map(function (p, idx) {
+      var a = p.images && p.images[0];
+      if (!a || !a.spread) return p;
+      var pair = C.spreadPairFor(pages, idx);
+      var partner = pair && pages[pair.partnerIndex];
+      var partnerImg = partner && partner.images && partner.images[0];
+      var valid = !onesheet && pair && pair.role === a.spread &&
+        partnerImg && partnerImg.photoId === a.photoId &&
+        partnerImg.spread === (a.spread === 'left' ? 'right' : 'left');
+      if (valid) return p;
+      var images = Object.assign({}, p.images);
+      images[0] = Object.assign({}, a, { spread: null, panX: 0, panY: 0, zoom: 1, rot: 0 });
+      return Object.assign({}, p, { images: images });
+    });
+  };
+
   C.createZineProject = function createZineProject(opts) {
     opts = opts || {};
     var format = C.resolveZineFormat(opts.format || { id: 'a5-booklet-a4' });
