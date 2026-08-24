@@ -29,7 +29,7 @@ window.Collage = window.Collage || {};
    * are physically adjacent — see C.spreadWrapperStyle for the CSS twin of
    * this math.
    */
-  C.drawImageSlot = function drawImageSlot(ctx, img, assignment, cellRect, fit) {
+  C.drawImageSlot = function drawImageSlot(ctx, img, assignment, cellRect, fit, border) {
     var a = assignment || { panX: 0, panY: 0, zoom: 1, rot: 0 };
     ctx.save();
     ctx.beginPath();
@@ -49,6 +49,13 @@ window.Collage = window.Collage || {};
     var drawW = img.width * scale;
     var drawH = img.height * scale;
     ctx.drawImage(img, -drawW / 2, -drawH / 2, drawW, drawH);
+    if (border) {
+      // Stroke around the actual (letterboxed) photo bounds, not the cell,
+      // so the frame hugs the visible image rather than the empty slot.
+      ctx.lineWidth = border.widthPx / (a.zoom || 1);
+      ctx.strokeStyle = border.color || '#000000';
+      ctx.strokeRect(-drawW / 2, -drawH / 2, drawW, drawH);
+    }
     ctx.restore();
   };
 

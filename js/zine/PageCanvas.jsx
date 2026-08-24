@@ -294,7 +294,7 @@ window.Collage = window.Collage || {};
                     cursor: photo ? 'grab' : 'move',
                     outline: selected ? '2.5px solid ' + ACCENT : '2.5px solid transparent',
                     outlineOffset: '-2.5px',
-                    border: isBordered ? '3px solid ' + (slot.borderColor || '#000') : undefined,
+                    border: (isBordered && !photo) ? '3px solid ' + (slot.borderColor || '#000') : undefined,
                     boxSizing: 'border-box',
                     borderRadius: resolved.gapPct > 0 ? 3 : 0,
                     display: 'flex',
@@ -303,9 +303,30 @@ window.Collage = window.Collage || {};
                     touchAction: 'none',
                   }}
                 >
-                  {photo && (
+                  {photo && isBordered && (
+                    <img
+                      src={photo.url}
+                      draggable="false"
+                      alt=""
+                      style={{
+                        maxWidth: '100%',
+                        maxHeight: '100%',
+                        width: 'auto',
+                        height: 'auto',
+                        display: 'block',
+                        objectFit: 'contain',
+                        border: '3px solid ' + (slot.borderColor || '#000'),
+                        boxSizing: 'border-box',
+                        transform: photoTransformStyle(a),
+                        transformOrigin: 'center',
+                        userSelect: 'none',
+                        pointerEvents: 'none',
+                      }}
+                    />
+                  )}
+                  {photo && !isBordered && (
                     <div style={Object.assign({}, C.spreadWrapperStyle(a && a.spread), { transform: photoTransformStyle(a), transformOrigin: 'center' })}>
-                      <img src={photo.url} draggable="false" alt="" style={{ width: '100%', height: '100%', objectFit: isBordered ? 'cover' : 'contain', userSelect: 'none', pointerEvents: 'none' }} />
+                      <img src={photo.url} draggable="false" alt="" style={{ width: '100%', height: '100%', objectFit: 'contain', userSelect: 'none', pointerEvents: 'none' }} />
                     </div>
                   )}
                   {!photo && <div style={{ fontSize: 26, color: 'oklch(65% 0.01 90)', pointerEvents: 'none' }}>+</div>}

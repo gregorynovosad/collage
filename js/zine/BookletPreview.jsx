@@ -28,7 +28,6 @@ window.Collage = window.Collage || {};
             const photo = a && a.photoId ? photos.find(p => p.id === a.photoId) : null;
             if (!photo) return null;
             const isPolaroid = slot.frame === 'polaroid';
-            const isBordered = slot.frame === 'border';
             return (
               <div key={i} style={{
                 position: 'absolute',
@@ -44,7 +43,7 @@ window.Collage = window.Collage || {};
                   overflow: 'hidden',
                 }}>
                   <div style={Object.assign({}, C.spreadWrapperStyle(a && a.spread), { transform: C.photoTransformStyle(a), transformOrigin: 'center' })}>
-                    <img src={photo.url} alt="" style={{ width: '100%', height: '100%', objectFit: isBordered ? 'cover' : 'contain' }} />
+                    <img src={photo.url} alt="" style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
                   </div>
                 </div>
               </div>
