@@ -15,18 +15,6 @@ window.Collage = window.Collage || {};
     return C.getZineLayout(layoutId).imageSlots.length;
   }
 
-  function pickContentLayout(style, remainingCount, rotationIndex) {
-    var ids = style.contentLayoutIds;
-    var candidates = ids.filter(function (id) {
-      return slotCount(id) <= remainingCount;
-    });
-    if (!candidates.length) {
-      candidates = ids.filter(function (id) { return slotCount(id) === 1; });
-      if (!candidates.length) candidates = ['photo-caption'];
-    }
-    return candidates[rotationIndex % candidates.length];
-  }
-
   C.generateZine = function generateZine(opts) {
     var title = opts.title || 'Photo Zine';
     var style = C.getZineStyle(opts.styleId || 'minimal');
@@ -53,9 +41,9 @@ window.Collage = window.Collage || {};
 
     var cover = C.createPage({
       type: 'cover',
-      layoutId: style.coverLayoutId,
+      layoutId: 'single-full',
       background: style.paperColor,
-      images: heroId ? assignPhotosToLayout(style.coverLayoutId, [heroId]) : {},
+      images: heroId ? assignPhotosToLayout('single-full', [heroId]) : {},
     });
     cover = C.applyLayoutTexts(cover, style, title);
     project.pages.push(cover);
@@ -63,28 +51,24 @@ window.Collage = window.Collage || {};
     // Reserve one slot for the back page when a finite max is set
     var contentCap = maxPages > 1 ? maxPages - 1 : maxPages;
 
-    var rotation = 0;
     while (remaining.length > 0 && project.pages.length < contentCap) {
-      var layoutId = pickContentLayout(style, remaining.length, rotation);
-      var n = Math.min(slotCount(layoutId), remaining.length);
-      var chunk = remaining.splice(0, n);
+      var chunk = remaining.splice(0, Math.min(slotCount('single-full'), remaining.length));
       var page = C.createPage({
         type: 'content',
-        layoutId: layoutId,
+        layoutId: 'single-full',
         background: style.paperColor,
-        images: assignPhotosToLayout(layoutId, chunk),
+        images: assignPhotosToLayout('single-full', chunk),
       });
       page = C.applyLayoutTexts(page, style, title);
       project.pages.push(page);
-      rotation++;
     }
 
     if (project.pages.length === 1 && photos.length && project.pages.length < contentCap) {
       var filler = C.createPage({
         type: 'content',
-        layoutId: style.contentLayoutIds[0] || 'photo-caption',
+        layoutId: 'single-full',
         background: style.paperColor,
-        images: assignPhotosToLayout(style.contentLayoutIds[0] || 'photo-caption', [heroId]),
+        images: assignPhotosToLayout('single-full', [heroId]),
       });
       filler = C.applyLayoutTexts(filler, style, title);
       project.pages.push(filler);
@@ -94,9 +78,9 @@ window.Collage = window.Collage || {};
       var backPhotoId = photos.length > 1 ? photos[photos.length - 1].id : heroId;
       var back = C.createPage({
         type: 'back',
-        layoutId: style.backLayoutId || 'photo-caption',
+        layoutId: 'single-full',
         background: style.paperColor,
-        images: backPhotoId ? assignPhotosToLayout(style.backLayoutId || 'photo-caption', [backPhotoId]) : {},
+        images: backPhotoId ? assignPhotosToLayout('single-full', [backPhotoId]) : {},
       });
       back = C.applyLayoutTexts(back, style, title);
       back.texts = back.texts.map(function (t) {

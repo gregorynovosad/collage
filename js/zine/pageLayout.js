@@ -3,23 +3,6 @@ window.Collage = window.Collage || {};
 (function (C) {
   /** Normalized image + text slot definitions for zine page layouts. */
   C.ZINE_LAYOUTS = {
-    'cover-hero': {
-      id: 'cover-hero',
-      category: 'cover',
-      imageSlots: [{ x: 0, y: 0, w: 1, h: 0.72 }],
-      textSlots: [
-        { role: 'title', x: 0.08, y: 0.76, w: 0.84, h: 0.16, fontSizePx: 18, weight: '700', align: 'center' },
-      ],
-    },
-    'travel-cover': {
-      id: 'travel-cover',
-      category: 'cover',
-      imageSlots: [{ x: 0.06, y: 0.08, w: 0.88, h: 0.62 }],
-      textSlots: [
-        { role: 'title', x: 0.08, y: 0.74, w: 0.84, h: 0.12, fontSizePx: 17, weight: '700', align: 'center' },
-        { role: 'date', x: 0.08, y: 0.88, w: 0.84, h: 0.06, fontSizePx: 10, weight: '400', align: 'center' },
-      ],
-    },
     'single-full': {
       id: 'single-full',
       category: 'bleed',
@@ -151,7 +134,7 @@ window.Collage = window.Collage || {};
     },
   };
 
-  C.ZINE_LAYOUT_CATEGORY_ORDER = ['cover', 'bleed', 'mat', 'framed', 'grid', 'polaroid'];
+  C.ZINE_LAYOUT_CATEGORY_ORDER = ['bleed', 'mat', 'framed', 'grid', 'polaroid'];
 
   C.getZineLayout = function getZineLayout(layoutId) {
     return C.ZINE_LAYOUTS[layoutId] || C.ZINE_LAYOUTS['photo-caption'];
@@ -197,6 +180,14 @@ window.Collage = window.Collage || {};
     });
   };
 
+  /** The layout's default image slots (before any page.imageFrames overrides) — the "snap back to original position" target. */
+  C.defaultImageSlots = function defaultImageSlots(page, project) {
+    var layout = C.getZineLayout(page.layoutId);
+    var marginMm = (project && project.export && project.export.marginMm) || 0;
+    var format = project ? project.format : { widthMm: 148, heightMm: 210 };
+    return C.insetSlots(layout.imageSlots, marginMm, format);
+  };
+
   C.resolvePageLayout = function resolvePageLayout(page, style, project) {
     var layout = C.getZineLayout(page.layoutId);
     var stylePack = style || C.getZineStyle(page && project ? project.styleId : 'minimal');
@@ -211,12 +202,21 @@ window.Collage = window.Collage || {};
       imageSlots = imageSlots.map(function (slot, i) {
         var ov = frames[i] != null ? frames[i] : frames[String(i)];
         if (!ov) return slot;
-        return Object.assign({}, slot, C.clampImageFrame({
+        var geom = C.clampImageFrame({
           x: ov.x != null ? ov.x : slot.x,
           y: ov.y != null ? ov.y : slot.y,
           w: ov.w != null ? ov.w : slot.w,
           h: ov.h != null ? ov.h : slot.h,
-        }));
+        });
+        var next = Object.assign({}, slot, geom);
+        if (ov.borderEnabled === true) {
+          next.frame = 'border';
+        } else if (ov.borderEnabled === false && slot.frame === 'border') {
+          next.frame = undefined;
+        }
+        if (ov.borderColor != null) next.borderColor = ov.borderColor;
+        if (ov.borderWidthMm != null) next.borderWidthMm = ov.borderWidthMm;
+        return next;
       });
     }
 

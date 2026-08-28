@@ -57,10 +57,13 @@ window.Collage = window.Collage || {};
     const [selectedStripPhoto, setSelectedStripPhoto] = useState(null);
     const [exporting, setExporting] = useState(false);
     const [filling, setFilling] = useState(false);
+    const [converting, setConverting] = useState(false);
     const [showPreview, setShowPreview] = useState(false);
     const [printOpen, setPrintOpen] = useState(false);
     const fileInputRef = useRef(null);
     const pendingSlotRef = useRef(null);
+    const photoDimsRef = useRef({});
+    const [, setDimsTick] = useState(0);
 
     const page = project.pages[selectedIndex] || project.pages[0];
     const style = C.getZineStyle('minimal');
@@ -194,7 +197,15 @@ window.Collage = window.Collage || {};
       }
       updatePage(selectedIndex, (p) => {
         const imageFrames = Object.assign({}, p.imageFrames);
-        imageFrames[slotIndex] = clamped;
+        imageFrames[slotIndex] = Object.assign({}, imageFrames[slotIndex] || {}, clamped);
+        return Object.assign({}, p, { imageFrames: imageFrames });
+      });
+    };
+
+    const onUpdateFrameBorder = (slotIndex, patch) => {
+      updatePage(selectedIndex, (p) => {
+        const imageFrames = Object.assign({}, p.imageFrames);
+        imageFrames[slotIndex] = Object.assign({}, imageFrames[slotIndex] || {}, patch);
         return Object.assign({}, p, { imageFrames: imageFrames });
       });
     };
@@ -326,23 +337,43 @@ window.Collage = window.Collage || {};
       return { page: Object.assign({}, pageObj, { images: images }), nextIndex: ni };
     };
 
-    const onAddPhotoFile = (slotIndex, file) => {
+    const onAddPhotoFile = async (slotIndex, file) => {
       if (file) {
-        const photo = { id: C.nextPhotoId(), url: URL.createObjectURL(file), file: file };
-        setPhotos(prev => prev.concat([photo]));
-        onAssignPhoto(slotIndex, photo.id);
+        setConverting(true);
+        try {
+          const prepared = await C.prepareIngestPhoto(file);
+          const photo = { id: C.nextPhotoId(), url: URL.createObjectURL(prepared), file: prepared };
+          setPhotos(prev => prev.concat([photo]));
+          onAssignPhoto(slotIndex, photo.id);
+        } finally {
+          setConverting(false);
+        }
         return;
       }
       pendingSlotRef.current = slotIndex;
       fileInputRef.current && fileInputRef.current.click();
     };
 
-    const handleFilesSelected = (e) => {
+    const handleFilesSelected = async (e) => {
       const files = Array.from(e.target.files || []);
+      e.target.value = '';
       if (!files.length) return;
-      const newPhotos = files.map(f => ({ id: C.nextPhotoId(), url: URL.createObjectURL(f), file: f }));
-      setPhotos(prev => prev.concat(newPhotos));
       const slot = pendingSlotRef.current;
+      pendingSlotRef.current = null;
+
+      setConverting(true);
+      let newPhotos;
+      try {
+        newPhotos = [];
+        for (let i = 0; i < files.length; i++) {
+          const prepared = await C.prepareIngestPhoto(files[i]);
+          newPhotos.push({ id: C.nextPhotoId(), url: URL.createObjectURL(prepared), file: prepared });
+        }
+      } finally {
+        setConverting(false);
+      }
+
+      setPhotos(prev => prev.concat(newPhotos));
       const emptySpreadSlot = page && page.images && page.images[0] && page.images[0].spread && !page.images[0].photoId;
       if (slot != null && newPhotos[0]) {
         onAssignPhoto(slot, newPhotos[0].id);
@@ -359,8 +390,6 @@ window.Collage = window.Collage || {};
           return Object.assign({}, prev, { pages: pages });
         });
       }
-      pendingSlotRef.current = null;
-      e.target.value = '';
     };
 
     const addPhotosToStrip = () => {
@@ -369,7 +398,11 @@ window.Collage = window.Collage || {};
     };
 
     const removePhoto = (id) => {
-      setPhotos(prev => prev.filter(p => p.id !== id));
+      setPhotos(prev => {
+        const removed = prev.find(p => p.id === id);
+        if (removed && removed.url) try { URL.revokeObjectURL(removed.url); } catch (e) { /* ignore */ }
+        return prev.filter(p => p.id !== id);
+      });
       setProject(prev => {
         const pages = prev.pages.map(pg => {
           const images = Object.assign({}, pg.images);
@@ -388,6 +421,33 @@ window.Collage = window.Collage || {};
     const selectedFrame = page && selectedImageIndex != null
       ? C.resolvePageLayout(page, style, project).imageSlots[selectedImageIndex]
       : null;
+    const selectedPhotoId = selectedImage && selectedImage.photoId;
+
+    // Lazily cache each photo's natural pixel size so the zoom slider can snap to the "fill frame" level.
+    useEffect(() => {
+      const photo = selectedPhotoId ? photos.find(p => p.id === selectedPhotoId) : null;
+      if (!photo || photoDimsRef.current[photo.id]) return;
+      let cancelled = false;
+      C.loadImage(photo.url).then(img => {
+        if (cancelled) return;
+        photoDimsRef.current[photo.id] = { w: img.naturalWidth || img.width, h: img.naturalHeight || img.height };
+        setDimsTick(t => t + 1);
+      }).catch(() => {});
+      return () => { cancelled = true; };
+    }, [selectedPhotoId, photos]);
+
+    const zoomSnapTargets = (() => {
+      const targets = [1];
+      const dims = selectedPhotoId ? photoDimsRef.current[selectedPhotoId] : null;
+      if (dims && selectedFrame && project.format) {
+        const frameAspect = (selectedFrame.w * project.format.widthMm) / (selectedFrame.h * project.format.heightMm);
+        const imgAspect = dims.w / dims.h;
+        const fillZoom = Math.max(imgAspect, frameAspect) / Math.min(imgAspect, frameAspect);
+        if (fillZoom > 1.02) targets.push(Math.round(fillZoom * 100) / 100);
+      }
+      return targets;
+    })();
+
     const isSpreadActive = !!(selectedImage && selectedImage.spread);
     const spreadPair = page ? C.spreadPairFor(project.pages, selectedIndex) : null;
     const canOfferSpread = mechanic !== 'onesheet' && !!spreadPair && page && C.pageIsFullBleedSingle(page);
@@ -594,26 +654,6 @@ window.Collage = window.Collage || {};
             </div>
 
             <div>
-              <div className="app-panel-header">{z.pageBackground}</div>
-              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                {[style.paperColor].concat(GAP_SWATCHES).filter((c, i, arr) => arr.indexOf(c) === i).map(c => (
-                  <button
-                    key={c}
-                    type="button"
-                    onClick={() => updatePage(selectedIndex, p => Object.assign({}, p, { background: c }))}
-                    style={{ width: 30, height: 30, borderRadius: 6, border: page && page.background === c ? '2px solid ' + ACCENT : '1px solid oklch(85% 0.005 90)', background: c, cursor: 'pointer' }}
-                  />
-                ))}
-                <input
-                  type="color"
-                  value={(page && page.background) || '#ffffff'}
-                  onChange={e => updatePage(selectedIndex, p => Object.assign({}, p, { background: e.target.value }))}
-                  style={{ width: 30, height: 30, padding: 0, borderRadius: 6, border: '1px solid oklch(85% 0.005 90)', cursor: 'pointer' }}
-                />
-              </div>
-            </div>
-
-            <div>
               <button type="button" onClick={() => setPrintOpen(o => !o)} className="app-panel-header" style={{ marginBottom: printOpen ? 8 : 0, background: 'none', border: 'none', cursor: 'pointer', padding: 0, textAlign: 'left', width: '100%' }}>
                 {z.printOptions} {printOpen ? '▾' : '▸'}
               </button>
@@ -634,7 +674,7 @@ window.Collage = window.Collage || {};
 
           <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
             <div className="app-photo-strip">
-              <button onClick={addPhotosToStrip} style={{ flexShrink: 0, width: 56, height: 56, borderRadius: 8, border: '1.5px dashed oklch(75% 0.01 90)', background: '#fff', color: 'oklch(50% 0.01 90)', fontSize: 22, cursor: 'pointer' }}>+</button>
+              <button onClick={addPhotosToStrip} disabled={converting} title={converting ? z.converting : undefined} style={{ flexShrink: 0, width: 56, height: 56, borderRadius: 8, border: '1.5px dashed oklch(75% 0.01 90)', background: '#fff', color: 'oklch(50% 0.01 90)', fontSize: converting ? 11 : 22, cursor: converting ? 'default' : 'pointer' }}>{converting ? z.converting : '+'}</button>
               {photos.map(p => (
                 <div
                   key={p.id}
@@ -701,18 +741,100 @@ window.Collage = window.Collage || {};
           </div>
 
           <div className="app-side-panel-right">
+            <div style={{ marginBottom: 20, paddingBottom: 16, borderBottom: '1px solid oklch(90% 0.005 90)' }}>
+              <div className="app-panel-header">{z.pageBackground}</div>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                {[style.paperColor].concat(GAP_SWATCHES).filter((c, i, arr) => arr.indexOf(c) === i).map(c => (
+                  <button
+                    key={c}
+                    type="button"
+                    onClick={() => updatePage(selectedIndex, p => Object.assign({}, p, { background: c }))}
+                    style={{ width: 30, height: 30, borderRadius: 6, border: page && page.background === c ? '2px solid ' + ACCENT : '1px solid oklch(85% 0.005 90)', background: c, cursor: 'pointer' }}
+                  />
+                ))}
+                <input
+                  type="color"
+                  value={(page && page.background) || '#ffffff'}
+                  onChange={e => updatePage(selectedIndex, p => Object.assign({}, p, { background: e.target.value }))}
+                  style={{ width: 30, height: 30, padding: 0, borderRadius: 6, border: '1px solid oklch(85% 0.005 90)', cursor: 'pointer' }}
+                />
+              </div>
+            </div>
             <div className="app-panel-header">{selectedImageIndex != null ? z.imageSettings : (selectedText ? z.textSettings : t.cellSettingsHeader)}</div>
             {selectedImageIndex != null && selectedFrame ? (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+                <button
+                  type="button"
+                  className="app-btn"
+                  onClick={() => onUpdateFrameBorder(selectedImageIndex, { borderEnabled: !(selectedFrame.frame === 'border') })}
+                  style={selectedFrame.frame === 'border' ? { borderColor: ACCENT, color: ACCENT } : undefined}
+                >{selectedFrame.frame === 'border' ? z.borderOff : z.borderOn}</button>
+                {selectedFrame.frame === 'border' && (
+                  <>
+                    <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 12.5, color: 'oklch(45% 0.01 90)' }}>
+                      {z.borderWidthLabel}
+                      <input
+                        type="range" min="0.5" max="6" step="0.1"
+                        value={selectedFrame.borderWidthMm || 1.2}
+                        onChange={e => onUpdateFrameBorder(selectedImageIndex, { borderWidthMm: parseFloat(e.target.value) })}
+                      />
+                    </label>
+                    <div>
+                      <div style={{ fontSize: 12.5, color: 'oklch(45% 0.01 90)', marginBottom: 6 }}>{z.borderColorLabel}</div>
+                      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                        {['#000000'].concat(GAP_SWATCHES).filter((c, i, arr) => arr.indexOf(c) === i).map(c => (
+                          <button
+                            key={c}
+                            type="button"
+                            onClick={() => onUpdateFrameBorder(selectedImageIndex, { borderColor: c })}
+                            style={{ width: 30, height: 30, borderRadius: 6, border: (selectedFrame.borderColor || '#000000') === c ? '2px solid ' + ACCENT : '1px solid oklch(85% 0.005 90)', background: c, cursor: 'pointer' }}
+                          />
+                        ))}
+                        <input
+                          type="color"
+                          value={selectedFrame.borderColor || '#000000'}
+                          onChange={e => onUpdateFrameBorder(selectedImageIndex, { borderColor: e.target.value })}
+                          style={{ width: 30, height: 30, padding: 0, borderRadius: 6, border: '1px solid oklch(85% 0.005 90)', cursor: 'pointer' }}
+                        />
+                      </div>
+                    </div>
+                  </>
+                )}
                 {selectedImage && selectedImage.photoId ? (
                   <>
                     <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 12.5, color: 'oklch(45% 0.01 90)' }}>
-                      {t.zoomLabel}
-                      <input type="range" min="0.25" max="4" step="0.01" value={selectedImage.zoom || 1} onChange={e => onUpdateImage(selectedImageIndex, { zoom: parseFloat(e.target.value) })} />
+                      <span style={{ display: 'flex', justifyContent: 'space-between' }}>
+                        {t.zoomLabel}
+                        <span style={{ fontVariantNumeric: 'tabular-nums', color: zoomSnapTargets.indexOf(selectedImage.zoom || 1) >= 0 ? ACCENT : undefined, fontWeight: zoomSnapTargets.indexOf(selectedImage.zoom || 1) >= 0 ? 700 : 400 }}>
+                          {Math.round((selectedImage.zoom || 1) * 100)}%
+                        </span>
+                      </span>
+                      <input
+                        type="range" min="0.25" max="4" step="0.01"
+                        list="zine-zoom-snap-ticks"
+                        value={selectedImage.zoom || 1}
+                        onChange={e => onUpdateImage(selectedImageIndex, { zoom: C.snapToTargets(parseFloat(e.target.value), zoomSnapTargets, 0.05) })}
+                      />
+                      <datalist id="zine-zoom-snap-ticks">
+                        {zoomSnapTargets.map(v => <option key={v} value={v}></option>)}
+                      </datalist>
                     </label>
                     <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 12.5, color: 'oklch(45% 0.01 90)' }}>
-                      {t.rotationLabel}
-                      <input type="range" min="-180" max="180" step="1" value={selectedImage.rot || 0} onChange={e => onUpdateImage(selectedImageIndex, { rot: parseFloat(e.target.value) })} />
+                      <span style={{ display: 'flex', justifyContent: 'space-between' }}>
+                        {t.rotationLabel}
+                        <span style={{ fontVariantNumeric: 'tabular-nums', color: C.ROTATION_SNAP_TARGETS.indexOf(selectedImage.rot || 0) >= 0 ? ACCENT : undefined, fontWeight: C.ROTATION_SNAP_TARGETS.indexOf(selectedImage.rot || 0) >= 0 ? 700 : 400 }}>
+                          {Math.round(selectedImage.rot || 0)}°
+                        </span>
+                      </span>
+                      <input
+                        type="range" min="-180" max="180" step="1"
+                        list="zine-rotation-snap-ticks"
+                        value={selectedImage.rot || 0}
+                        onChange={e => onUpdateImage(selectedImageIndex, { rot: C.snapRotation(parseFloat(e.target.value)) })}
+                      />
+                      <datalist id="zine-rotation-snap-ticks">
+                        {C.ROTATION_SNAP_TARGETS.map(v => <option key={v} value={v}></option>)}
+                      </datalist>
                     </label>
                     <div style={{ fontSize: 11.5, color: 'oklch(55% 0.01 90)', lineHeight: 1.5 }}>{z.frameHint}</div>
                     <div style={{ display: 'flex', gap: 8 }}>

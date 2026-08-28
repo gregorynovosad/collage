@@ -26,10 +26,13 @@ window.Collage = window.Collage || {};
     const [selectedCell, setSelectedCell] = useState(null);
     const [selectedStripPhoto, setSelectedStripPhoto] = useState(null);
     const [exporting, setExporting] = useState(false);
+    const [converting, setConverting] = useState(false);
+    const [hasLoadedSave, setHasLoadedSave] = useState(false);
 
     const fileInputRef = useRef(null);
     const cellRefs = useRef({});
     const pendingCellIndexRef = useRef(null);
+    const photosRef = useRef(photos);
 
     const tmpl = useMemo(() => C.getTemplate(templateId), [templateId]);
     const format = useMemo(() => C.getFormat(formatId), [formatId]);
@@ -39,34 +42,103 @@ window.Collage = window.Collage || {};
       document.title = t.appName;
     }, [lang, t.appName]);
 
+    useEffect(() => {
+      photosRef.current = photos;
+    }, [photos]);
+
+    // Load the last-saved Collage project once on mount (and again whenever this
+    // component remounts, e.g. after switching away to Zine mode and back).
+    useEffect(() => {
+      let cancelled = false;
+      C.dbGet('collage', 'current').then(saved => {
+        if (cancelled) return;
+        if (saved) {
+          const restoredPhotos = (saved.photos || []).map(p => ({ id: p.id, url: URL.createObjectURL(p.blob), file: p.blob }));
+          C.seedIdCounters(restoredPhotos.map(p => p.id), [], []);
+          setTemplateId(saved.templateId || 'grid4');
+          setFormatId(saved.formatId || 'square');
+          setExportFormat(saved.exportFormat || 'png');
+          setGapUnits(saved.gapUnits != null ? saved.gapUnits : 8);
+          setGapColor(saved.gapColor || '#ffffff');
+          setPhotos(restoredPhotos);
+          setAssignments(saved.assignments || {});
+        }
+        setHasLoadedSave(true);
+      });
+      return () => { cancelled = true; };
+    }, []);
+
+    // Debounced autosave: waits for the load above to finish first, so the
+    // initial empty state can never race ahead and overwrite a real save.
+    useEffect(() => {
+      if (!hasLoadedSave) return;
+      const save = () => {
+        C.dbPut('collage', 'current', {
+          templateId, formatId, exportFormat, gapUnits, gapColor, assignments,
+          photos: photos.map(p => ({ id: p.id, blob: p.file })),
+          savedAt: Date.now(),
+        });
+      };
+      const timer = setTimeout(save, 800);
+      const onHide = () => {
+        if (document.visibilityState === 'hidden') {
+          clearTimeout(timer);
+          save();
+        }
+      };
+      document.addEventListener('visibilitychange', onHide);
+      return () => {
+        clearTimeout(timer);
+        document.removeEventListener('visibilitychange', onHide);
+      };
+    }, [hasLoadedSave, templateId, formatId, exportFormat, gapUnits, gapColor, photos, assignments]);
+
+    // Revoke every object URL this instance created when it unmounts (e.g. switching to Zine mode).
+    useEffect(() => {
+      return () => {
+        (photosRef.current || []).forEach(p => {
+          if (p && p.url) try { URL.revokeObjectURL(p.url); } catch (e) { /* ignore */ }
+        });
+      };
+    }, []);
+
     const addPhotosClick = () => {
       pendingCellIndexRef.current = null;
       fileInputRef.current && fileInputRef.current.click();
     };
 
-    const handleFilesSelected = (e) => {
+    const handleFilesSelected = async (e) => {
       const files = Array.from(e.target.files || []);
-      if (!files.length) return;
-      const newPhotos = files.map(f => ({ id: C.nextPhotoId(), url: URL.createObjectURL(f) }));
-      const pending = pendingCellIndexRef.current;
-
-      setPhotos(prev => [...prev, ...newPhotos]);
-      setAssignments(prev => {
-        const next = { ...prev };
-        if (pending != null) {
-          next[pending] = defaultAssignment(newPhotos[0].id);
-        } else {
-          let ni = 0;
-          for (let i = 0; i < tmpl.slots.length && ni < newPhotos.length; i++) {
-            if (!next[i]) { next[i] = defaultAssignment(newPhotos[ni].id); ni++; }
-          }
-        }
-        return next;
-      });
-      if (pending != null) setSelectedCell(pending);
-
-      pendingCellIndexRef.current = null;
       e.target.value = '';
+      if (!files.length) return;
+      const pending = pendingCellIndexRef.current;
+      pendingCellIndexRef.current = null;
+
+      setConverting(true);
+      try {
+        const newPhotos = [];
+        for (let i = 0; i < files.length; i++) {
+          const prepared = await C.prepareIngestPhoto(files[i]);
+          newPhotos.push({ id: C.nextPhotoId(), url: URL.createObjectURL(prepared), file: prepared });
+        }
+
+        setPhotos(prev => [...prev, ...newPhotos]);
+        setAssignments(prev => {
+          const next = { ...prev };
+          if (pending != null) {
+            next[pending] = defaultAssignment(newPhotos[0].id);
+          } else {
+            let ni = 0;
+            for (let i = 0; i < tmpl.slots.length && ni < newPhotos.length; i++) {
+              if (!next[i]) { next[i] = defaultAssignment(newPhotos[ni].id); ni++; }
+            }
+          }
+          return next;
+        });
+        if (pending != null) setSelectedCell(pending);
+      } finally {
+        setConverting(false);
+      }
     };
 
     const selectTemplate = (id) => {
@@ -113,13 +185,19 @@ window.Collage = window.Collage || {};
       fileInputRef.current && fileInputRef.current.click();
     };
 
-    const onCellDrop = (i, e) => {
+    const onCellDrop = async (i, e) => {
       e.preventDefault();
       if (e.dataTransfer.files && e.dataTransfer.files.length) {
         const file = e.dataTransfer.files[0];
-        const photo = { id: C.nextPhotoId(), url: URL.createObjectURL(file) };
-        setPhotos(prev => [...prev, photo]);
-        assignPhoto(i, photo.id);
+        setConverting(true);
+        try {
+          const prepared = await C.prepareIngestPhoto(file);
+          const photo = { id: C.nextPhotoId(), url: URL.createObjectURL(prepared), file: prepared };
+          setPhotos(prev => [...prev, photo]);
+          assignPhoto(i, photo.id);
+        } finally {
+          setConverting(false);
+        }
         return;
       }
       const id = e.dataTransfer.getData('text/plain');
@@ -163,7 +241,11 @@ window.Collage = window.Collage || {};
     };
 
     const removePhoto = (id) => {
-      setPhotos(prev => prev.filter(x => x.id !== id));
+      setPhotos(prev => {
+        const removed = prev.find(x => x.id === id);
+        if (removed && removed.url) try { URL.revokeObjectURL(removed.url); } catch (e) { /* ignore */ }
+        return prev.filter(x => x.id !== id);
+      });
       setAssignments(prev => {
         const next = { ...prev };
         Object.keys(next).forEach(k => { if (next[k].photoId === id) delete next[k]; });
@@ -310,7 +392,7 @@ window.Collage = window.Collage || {};
 
           <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
             <div className="app-photo-strip">
-              <button onClick={addPhotosClick} style={{ flexShrink: 0, width: 56, height: 56, borderRadius: 8, border: '1.5px dashed oklch(75% 0.01 90)', background: '#fff', color: 'oklch(50% 0.01 90)', fontSize: 22, cursor: 'pointer' }}>+</button>
+              <button onClick={addPhotosClick} disabled={converting} title={converting ? t.converting : undefined} style={{ flexShrink: 0, width: 56, height: 56, borderRadius: 8, border: '1.5px dashed oklch(75% 0.01 90)', background: '#fff', color: 'oklch(50% 0.01 90)', fontSize: converting ? 11 : 22, cursor: converting ? 'default' : 'pointer' }}>{converting ? t.converting : '+'}</button>
               {photos.map(p => (
                 <div
                   key={p.id}

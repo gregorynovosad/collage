@@ -9,14 +9,13 @@ window.Collage = window.Collage || {};
       textColor: '#222222',
       fontFamily: "Helvetica, 'Helvetica Neue', Arial, sans-serif",
       gapUnits: 0,
-      coverLayoutId: 'cover-hero',
+      coverLayoutId: 'single-full',
       contentLayoutIds: [
         'photo-caption', 'single-full',
         'single-mat', 'single-mat-caption',
         'single-framed',
         'split-h', 'split-v', 'big-top', 'hero-strip', 'grid-2x2', 'grid-row-3',
         'polaroid', 'polaroid-stack', 'polaroid-trio',
-        'travel-cover',
       ],
       backLayoutId: 'photo-caption',
       textDefaults: {

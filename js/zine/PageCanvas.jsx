@@ -17,23 +17,43 @@ window.Collage = window.Collage || {};
     { id: 'w', left: 0, top: 0.5, cursor: 'ew-resize' },
   ];
 
-  function applyResize(start, dx, dy, handleId) {
+  var FRAME_SNAP_PX = 8;
+
+  function snapValue(v, targets, eps) {
+    if (!targets) return v;
+    for (var i = 0; i < targets.length; i++) {
+      if (Math.abs(v - targets[i]) <= eps) return targets[i];
+    }
+    return v;
+  }
+
+  function applyResize(start, dx, dy, handleId, snap) {
     var x = start.x;
     var y = start.y;
     var w = start.w;
     var h = start.h;
     if (handleId.indexOf('w') >= 0) {
-      var nx = x + dx;
-      w = w - dx;
-      x = nx;
+      var left = x + dx;
+      if (snap) left = snapValue(left, snap.xTargets, snap.x);
+      w = (x + w) - left;
+      x = left;
     }
-    if (handleId.indexOf('e') >= 0) w = w + dx;
+    if (handleId.indexOf('e') >= 0) {
+      var right = x + w + dx;
+      if (snap) right = snapValue(right, snap.xTargets, snap.x);
+      w = right - x;
+    }
     if (handleId.indexOf('n') >= 0) {
-      var ny = y + dy;
-      h = h - dy;
-      y = ny;
+      var top = y + dy;
+      if (snap) top = snapValue(top, snap.yTargets, snap.y);
+      h = (y + h) - top;
+      y = top;
     }
-    if (handleId.indexOf('s') >= 0) h = h + dy;
+    if (handleId.indexOf('s') >= 0) {
+      var bottom = y + h + dy;
+      if (snap) bottom = snapValue(bottom, snap.yTargets, snap.y);
+      h = bottom - y;
+    }
     return C.clampImageFrame({ x: x, y: y, w: w, h: h });
   }
 
@@ -59,6 +79,7 @@ window.Collage = window.Collage || {};
     const [pageBox, setPageBox] = useState({ w: 420, h: 594 });
     const style = C.getZineStyle(project.styleId);
     const resolved = C.resolvePageLayout(page, style, project);
+    const defaultSlots = C.defaultImageSlots(page, project);
     const size = C.getPagePixelSize(project.format, { bleedMm: 0, dpi: 72 });
     const ratio = size.ratio;
 
@@ -142,11 +163,22 @@ window.Collage = window.Collage || {};
       const startX = e.clientX;
       const startY = e.clientY;
       const start = { x: slot.x, y: slot.y, w: slot.w, h: slot.h };
+      const defaultSlot = defaultSlots[index];
       let moved = false;
       const onMove = (ev) => {
         const d = pageNormDelta(ev, startX, startY);
         if (Math.abs(d.dx) > 0.002 || Math.abs(d.dy) > 0.002) moved = true;
-        onUpdateFrame(index, applyResize(start, d.dx, d.dy, handleId));
+        const rect = pageRef.current && pageRef.current.getBoundingClientRect();
+        var snap = null;
+        if (rect && rect.width > 1 && rect.height > 1) {
+          snap = {
+            x: FRAME_SNAP_PX / rect.width,
+            y: FRAME_SNAP_PX / rect.height,
+            xTargets: defaultSlot ? [0, 1, defaultSlot.x, defaultSlot.x + defaultSlot.w] : [0, 1],
+            yTargets: defaultSlot ? [0, 1, defaultSlot.y, defaultSlot.y + defaultSlot.h] : [0, 1],
+          };
+        }
+        onUpdateFrame(index, applyResize(start, d.dx, d.dy, handleId, snap));
       };
       const onUp = () => {
         if (moved) suppressClickRef.current = true;
@@ -257,6 +289,8 @@ window.Collage = window.Collage || {};
             const tilt = slot.tilt || 0;
             const isPolaroid = slot.frame === 'polaroid';
             const isBordered = slot.frame === 'border';
+            const pxPerMm = pageBox.w / (project.format.widthMm || 148);
+            const borderWidthPx = (slot.borderWidthMm || 1.2) * pxPerMm;
             return (
               <div
                 key={i}
@@ -294,7 +328,7 @@ window.Collage = window.Collage || {};
                     cursor: photo ? 'grab' : 'move',
                     outline: selected ? '2.5px solid ' + ACCENT : '2.5px solid transparent',
                     outlineOffset: '-2.5px',
-                    border: (isBordered && !photo) ? '3px solid ' + (slot.borderColor || '#000') : undefined,
+                    border: (isBordered && !photo) ? borderWidthPx + 'px solid ' + (slot.borderColor || '#000') : undefined,
                     boxSizing: 'border-box',
                     borderRadius: resolved.gapPct > 0 ? 3 : 0,
                     display: 'flex',
@@ -315,7 +349,7 @@ window.Collage = window.Collage || {};
                         height: 'auto',
                         display: 'block',
                         objectFit: 'contain',
-                        border: '3px solid ' + (slot.borderColor || '#000'),
+                        border: borderWidthPx + 'px solid ' + (slot.borderColor || '#000'),
                         boxSizing: 'border-box',
                         transform: photoTransformStyle(a),
                         transformOrigin: 'center',

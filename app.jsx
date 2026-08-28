@@ -28,6 +28,7 @@ function App() {
   });
   const [zineProject, setZineProject] = useState(() => Collage.createDefaultZineProject());
   const [zinePhotos, setZinePhotos] = useState([]);
+  const [hasLoadedZineSave, setHasLoadedZineSave] = useState(false);
 
   useEffect(() => {
     document.documentElement.lang = lang === 'ja' ? 'ja' : 'fr';
@@ -37,6 +38,50 @@ function App() {
   useEffect(() => {
     try { localStorage.setItem('collage-mode', mode); } catch (e) { /* ignore */ }
   }, [mode]);
+
+  // Load the last-saved Zine project once on mount.
+  useEffect(() => {
+    let cancelled = false;
+    Collage.dbGet('zine', 'current').then(saved => {
+      if (cancelled || !saved) { setHasLoadedZineSave(true); return; }
+      const restoredPhotos = (saved.photos || []).map(p => ({ id: p.id, url: URL.createObjectURL(p.blob), file: p.blob }));
+      const pages = (saved.project && saved.project.pages) || [];
+      Collage.seedIdCounters(
+        restoredPhotos.map(p => p.id),
+        pages.map(pg => pg.id),
+        pages.flatMap(pg => (pg.texts || []).map(t => t.id))
+      );
+      setZineProject(saved.project);
+      setZinePhotos(restoredPhotos);
+      setHasLoadedZineSave(true);
+    });
+    return () => { cancelled = true; };
+  }, []);
+
+  // Debounced autosave: waits for the load above to finish first, so the
+  // initial empty state can never race ahead and overwrite a real save.
+  useEffect(() => {
+    if (!hasLoadedZineSave) return;
+    const save = () => {
+      Collage.dbPut('zine', 'current', {
+        project: zineProject,
+        photos: zinePhotos.map(p => ({ id: p.id, blob: p.file })),
+        savedAt: Date.now(),
+      });
+    };
+    const timer = setTimeout(save, 800);
+    const onHide = () => {
+      if (document.visibilityState === 'hidden') {
+        clearTimeout(timer);
+        save();
+      }
+    };
+    document.addEventListener('visibilitychange', onHide);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', onHide);
+    };
+  }, [hasLoadedZineSave, zineProject, zinePhotos]);
 
   const onLangChange = (next) => setLang(next);
 
