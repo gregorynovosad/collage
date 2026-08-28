@@ -239,14 +239,13 @@ window.Collage = window.Collage || {};
 
   /** Strips spread markers left dangling by page add/delete/reorder/format changes, so a "spread" always means a real, matching facing-page pair. */
   C.repairZineSpreads = function repairZineSpreads(pages, format) {
-    var onesheet = C.mechanicFor(format) === 'onesheet';
     return pages.map(function (p, idx) {
       var a = p.images && p.images[0];
       if (!a || !a.spread) return p;
       var pair = C.spreadPairFor(pages, idx);
       var partner = pair && pages[pair.partnerIndex];
       var partnerImg = partner && partner.images && partner.images[0];
-      var valid = !onesheet && pair && pair.role === a.spread &&
+      var valid = pair && pair.role === a.spread &&
         partnerImg && partnerImg.photoId === a.photoId &&
         partnerImg.spread === (a.spread === 'left' ? 'right' : 'left');
       if (valid) return p;

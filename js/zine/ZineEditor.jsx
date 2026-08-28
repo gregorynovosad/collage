@@ -467,13 +467,12 @@ window.Collage = window.Collage || {};
 
     const isSpreadActive = !!(selectedImage && selectedImage.spread);
     const spreadPair = page ? C.spreadPairFor(project.pages, selectedIndex) : null;
-    const canOfferSpread = mechanic !== 'onesheet' && !!spreadPair && page && C.pageIsFullBleedSingle(page);
+    const canOfferSpread = !!spreadPair && page && C.pageIsFullBleedSingle(page);
 
     // Page-level spread status, independent of which slot is selected — drives the "Double page" template thumbnail and its helper text.
     const pageSpreadActive = !!(page && page.images && page.images[0] && page.images[0].spread);
-    const spreadTemplateDisabled = mechanic === 'onesheet' || (!pageSpreadActive && !spreadPair);
+    const spreadTemplateDisabled = !pageSpreadActive && !spreadPair;
     const spreadStatusMessage = (() => {
-      if (mechanic === 'onesheet') return z.spreadUnavailableFormat;
       if (pageSpreadActive) return z.spreadHintActive.replace('{page}', String(spreadPair ? spreadPair.partnerIndex + 1 : ''));
       if (selectedIndex === 0) return z.spreadUnavailableCover;
       if (!spreadPair) return z.spreadUnavailableNoPartner;
