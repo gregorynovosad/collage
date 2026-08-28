@@ -10,27 +10,58 @@ window.Collage = window.Collage || {};
   }
 
   /** Horizontal page filmstrip under the photo strip. */
-  function PageStrip({ pages, photos, selectedIndex, onSelect, onAdd, onDelete, onDuplicate, onReorder, canAdd, pageCountLabel, lang }) {
+  function PageStrip({ pages, photos, selectedIndex, onSelect, onAdd, onDelete, onDuplicate, onReorder, onDropPhoto, canAdd, pageCountLabel, lang }) {
     const z = C.STRINGS[lang].zine;
     const [dragFrom, setDragFrom] = React.useState(null);
+    const [dropAt, setDropAt] = React.useState(null);
     const addEnabled = canAdd !== false;
 
     const onDragStart = (i, e) => {
       setDragFrom(i);
+      setDropAt(null);
       e.dataTransfer.effectAllowed = 'move';
       e.dataTransfer.setData('text/plain', String(i));
     };
 
+    const onDragEnd = () => {
+      setDragFrom(null);
+      setDropAt(null);
+    };
+
+    // Boundary index (0..pages.length) into the *original* page order where the
+    // dragged page would land, based on which half of the hovered thumbnail the
+    // pointer is over.
+    const onDragOverItem = (i, e) => {
+      e.preventDefault();
+      var rect = e.currentTarget.getBoundingClientRect();
+      var before = (e.clientX - rect.left) < rect.width / 2;
+      setDropAt(before ? i : i + 1);
+    };
+
     const onDrop = (i, e) => {
       e.preventDefault();
+      var boundary = dropAt != null ? dropAt : i;
       var from = dragFrom;
-      if (from == null) {
-        var raw = e.dataTransfer.getData('text/plain');
-        from = raw !== '' ? parseInt(raw, 10) : null;
-      }
+      var raw = from == null ? e.dataTransfer.getData('text/plain') : null;
       setDragFrom(null);
-      if (from == null || isNaN(from) || from === i) return;
-      onReorder(from, i);
+      setDropAt(null);
+      if (from == null && raw && raw.indexOf('p') === 0) {
+        // Dropped a photo (from the photo strip) onto this page thumbnail, not a page being reordered.
+        onDropPhoto && onDropPhoto(i, raw);
+        return;
+      }
+      if (from == null) from = raw !== '' ? parseInt(raw, 10) : null;
+      if (from == null || isNaN(from)) return;
+      var to = boundary > from ? boundary - 1 : boundary;
+      if (to === from) return;
+      onReorder(from, to);
+    };
+
+    const marker = (
+      <div style={{ flexShrink: 0, width: 3, height: 52, borderRadius: 2, background: ACCENT }} />
+    );
+    var showMarkerAt = function (boundary) {
+      return dragFrom != null && dropAt === boundary && boundary !== dragFrom && boundary !== dragFrom + 1;
     };
 
     return (
@@ -55,12 +86,14 @@ window.Collage = window.Collage || {};
           var selected = selectedIndex === i;
           var spreadSide = page.images && page.images[0] && page.images[0].spread;
           return (
-            <div
-              key={page.id}
+            <React.Fragment key={page.id}>
+              {showMarkerAt(i) && marker}
+              <div
               draggable="true"
               onDragStart={e => onDragStart(i, e)}
-              onDragOver={e => e.preventDefault()}
+              onDragOver={e => onDragOverItem(i, e)}
               onDrop={e => onDrop(i, e)}
+              onDragEnd={onDragEnd}
               onClick={() => onSelect(i)}
               style={{
                 flexShrink: 0,
@@ -96,9 +129,11 @@ window.Collage = window.Collage || {};
                   padding: '1px 2px',
                 }}>{spreadSide === 'left' ? '→' : '←'}</div>
               )}
-            </div>
+              </div>
+            </React.Fragment>
           );
         })}
+        {showMarkerAt(pages.length) && marker}
         <div style={{ flex: 1 }} />
         <button type="button" onClick={onDuplicate} disabled={selectedIndex == null || !addEnabled} className="app-btn" style={{ padding: '6px 10px', fontSize: 12 }} title={addEnabled ? z.duplicatePage : z.pageLimitHint}>{z.duplicatePage}</button>
         <button type="button" onClick={onDelete} disabled={selectedIndex == null || pages.length <= 1} className="app-btn-danger" style={{ padding: '6px 10px', fontSize: 12 }} title="Delete">{z.deletePage}</button>

@@ -260,13 +260,15 @@ window.Collage = window.Collage || {};
       }
     };
 
-    const onAssignPhoto = (slotIndex, photoId) => {
-      const existing = slotIndex === 0 && page && page.images && page.images[0];
+    const onAssignPhoto = (slotIndex, photoId, pageIndex) => {
+      const targetIndex = pageIndex != null ? pageIndex : selectedIndex;
+      const targetPage = project.pages[targetIndex];
+      const existing = slotIndex === 0 && targetPage && targetPage.images && targetPage.images[0];
       if (existing && existing.spread && !existing.photoId) {
         // Empty half of an already-templated spread: fill both sides with the new photo instead of unlinking.
-        const pair = C.spreadPairFor(project.pages, selectedIndex);
+        const pair = C.spreadPairFor(project.pages, targetIndex);
         const fill = { photoId: photoId, panX: 0, panY: 0, zoom: 1, rot: 0 };
-        updatePage(selectedIndex, (p) => {
+        updatePage(targetIndex, (p) => {
           const images = Object.assign({}, p.images);
           images[0] = Object.assign({}, images[0], fill);
           return Object.assign({}, p, { images: images });
@@ -278,19 +280,34 @@ window.Collage = window.Collage || {};
             return Object.assign({}, p, { images: images });
           });
         }
+        setSelectedIndex(targetIndex);
         setSelectedImageIndex(slotIndex);
         return;
       }
       if (existing && existing.spread) {
         // Replacing a photo already in an active spread is ambiguous — break the link instead of guessing.
-        unlinkSpread(selectedIndex);
+        unlinkSpread(targetIndex);
       }
-      updatePage(selectedIndex, (p) => {
+      updatePage(targetIndex, (p) => {
         const images = Object.assign({}, p.images);
         images[slotIndex] = C.defaultAssignment(photoId);
         return Object.assign({}, p, { images: images });
       });
+      setSelectedIndex(targetIndex);
       setSelectedImageIndex(slotIndex);
+    };
+
+    /** Drop target for dragging a photo from the strip onto a page thumbnail — fills its first empty image slot (or replaces slot 0 if the page is already full). */
+    const onDropPhotoOnPage = (pageIndex, photoId) => {
+      const targetPage = project.pages[pageIndex];
+      if (!targetPage) return;
+      const layout = C.getZineLayout(targetPage.layoutId);
+      const images = targetPage.images || {};
+      let slotIndex = 0;
+      for (let i = 0; i < layout.imageSlots.length; i++) {
+        if (!images[i] || !images[i].photoId) { slotIndex = i; break; }
+      }
+      onAssignPhoto(slotIndex, photoId, pageIndex);
     };
 
     /** Toggles a full-bleed page between a normal single page and a 2-page spread shared with the facing page. Works whether or not a photo is assigned yet, so it can be applied as a page template before filling it in. */
@@ -707,6 +724,7 @@ window.Collage = window.Collage || {};
               onDelete={onDeletePage}
               onDuplicate={onDuplicatePage}
               onReorder={onReorder}
+              onDropPhoto={onDropPhotoOnPage}
               canAdd={!atPageLimit}
               pageCountLabel={
                 mechanic === 'onesheet'
