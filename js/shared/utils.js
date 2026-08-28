@@ -69,6 +69,24 @@ window.Collage = window.Collage || {};
     bgImageSeq = Math.max(bgImageSeq, maxSuffix(bgImageIds, 'bg'));
   };
 
-  C.ACCENT = 'oklch(58% 0.14 260)';
+  C.ACCENT = 'var(--ui-accent)';
+  C.UI = {
+    SURFACE: 'var(--ui-surface)',
+    SURFACE_ALT: 'var(--ui-surface-alt)',
+    SURFACE_SUNKEN: 'var(--ui-surface-sunken)',
+    BORDER: 'var(--ui-border)',
+    BORDER_STRONG: 'var(--ui-border-strong)',
+    BORDER_SOFT: 'var(--ui-border-soft)',
+    BORDER_DASHED: 'var(--ui-border-dashed)',
+    TEXT_DIM: 'var(--ui-text-dim)',
+    TEXT_LABEL: 'var(--ui-text-label)',
+    TEXT_FAINT: 'var(--ui-text-faint)',
+    TEXT_QUIET: 'var(--ui-text-quiet)',
+    TEXT_MUTED: 'var(--ui-text-muted)',
+    ACCENT_SOFT: 'var(--ui-accent-soft)',
+    ACCENT_CONTRAST: 'var(--ui-accent-contrast)',
+    DANGER_BG: 'var(--ui-danger-bg)',
+    DANGER_TEXT: 'var(--ui-danger-text)',
+  };
   C.GAP_SWATCHES = ['#ffffff', '#111111', '#e5e2da', '#4a5fd1'];
 })(window.Collage);

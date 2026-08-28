@@ -2,6 +2,7 @@ window.Collage = window.Collage || {};
 
 (function (C) {
   const ACCENT = C.ACCENT;
+  const UI = C.UI;
 
   function pageLabel(page, index, z) {
     if (page.type === 'cover') return z.cover;
@@ -65,8 +66,8 @@ window.Collage = window.Collage || {};
     };
 
     return (
-      <div className="zine-page-filmstrip" style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 20px', borderBottom: '1px solid oklch(90% 0.005 90)', background: '#fff', overflowX: 'auto', flexShrink: 0 }}>
-        <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'oklch(50% 0.01 90)', flexShrink: 0 }}>
+      <div className="zine-page-filmstrip" style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 20px', borderBottom: '1px solid ' + UI.BORDER_STRONG, background: UI.SURFACE, overflowX: 'auto', flexShrink: 0 }}>
+        <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: UI.TEXT_FAINT, flexShrink: 0 }}>
           {z.pages}{pageCountLabel ? ' ' + pageCountLabel : ''}
         </div>
         <button
@@ -74,7 +75,7 @@ window.Collage = window.Collage || {};
           onClick={onAdd}
           disabled={!addEnabled}
           title={addEnabled ? z.addPage : z.pageLimitHint}
-          style={{ flexShrink: 0, width: 40, height: 52, borderRadius: 6, border: '1.5px dashed oklch(75% 0.01 90)', background: '#fff', fontSize: 18, cursor: addEnabled ? 'pointer' : 'default', color: 'oklch(50% 0.01 90)', opacity: addEnabled ? 1 : 0.4 }}
+          style={{ flexShrink: 0, width: 40, height: 52, borderRadius: 6, border: '1.5px dashed ' + UI.BORDER_DASHED, background: UI.SURFACE, fontSize: 18, cursor: addEnabled ? 'pointer' : 'default', color: UI.TEXT_FAINT, opacity: addEnabled ? 1 : 0.4 }}
         >+</button>
         {pages.map((page, i) => {
           var firstImg = null;
@@ -101,7 +102,7 @@ window.Collage = window.Collage || {};
                 width: 40,
                 height: 52,
                 borderRadius: 6,
-                border: '2px solid ' + (selected ? ACCENT : 'oklch(88% 0.005 90)'),
+                border: '2px solid ' + (selected ? ACCENT : UI.BORDER),
                 background: page.background || '#fff',
                 cursor: 'grab',
                 overflow: 'hidden',

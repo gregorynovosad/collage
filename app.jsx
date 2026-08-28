@@ -1,19 +1,52 @@
 const { useState, useEffect } = React;
 
+const THEMES = [
+  { id: 'studio', label: 'Studio', swatchA: '#ffffff', swatchB: 'oklch(58% 0.14 260)' },
+  { id: 'noir', label: 'Noir', swatchA: 'oklch(18% 0.006 270)', swatchB: 'oklch(78% 0.12 85)' },
+  { id: 'graffiti', label: 'Graffiti', swatchA: 'oklch(95% 0.02 80)', swatchB: 'oklch(68% 0.22 35)' },
+];
+
+function ThemeSwitch({ theme, onChange }) {
+  return (
+    <div style={{ display: 'flex', gap: 6 }}>
+      {THEMES.map(th => (
+        <button
+          key={th.id}
+          type="button"
+          title={th.label}
+          onClick={() => onChange(th.id)}
+          style={{
+            width: 22,
+            height: 22,
+            borderRadius: '50%',
+            padding: 0,
+            cursor: 'pointer',
+            border: '1px solid rgba(0,0,0,0.15)',
+            outline: theme === th.id ? '2px solid ' + th.swatchB : '2px solid transparent',
+            outlineOffset: 2,
+            background: 'linear-gradient(135deg, ' + th.swatchA + ' 50%, ' + th.swatchB + ' 50%)',
+          }}
+        />
+      ))}
+    </div>
+  );
+}
+
 function ModeSwitch({ mode, onChange, lang }) {
   const t = Collage.STRINGS[lang];
   const ACCENT = Collage.ACCENT;
+  const UI = Collage.UI;
   return (
-    <div style={{ display: 'flex', border: '1px solid oklch(88% 0.005 90)', borderRadius: 6, overflow: 'hidden' }}>
+    <div style={{ display: 'flex', border: '1px solid ' + UI.BORDER, borderRadius: 6, overflow: 'hidden' }}>
       <button
         type="button"
         onClick={() => onChange('collage')}
-        style={{ padding: '6px 12px', fontSize: 12, fontWeight: mode === 'collage' ? 700 : 400, border: 'none', background: mode === 'collage' ? 'oklch(94% 0.03 260)' : '#fff', color: mode === 'collage' ? ACCENT : 'inherit', cursor: 'pointer' }}
+        style={{ padding: '6px 12px', fontSize: 12, fontWeight: mode === 'collage' ? 700 : 400, border: 'none', background: mode === 'collage' ? UI.ACCENT_SOFT : UI.SURFACE, color: mode === 'collage' ? ACCENT : 'inherit', cursor: 'pointer' }}
       >{t.modeCollage}</button>
       <button
         type="button"
         onClick={() => onChange('zine')}
-        style={{ padding: '6px 12px', fontSize: 12, fontWeight: mode === 'zine' ? 700 : 400, border: 'none', borderLeft: '1px solid oklch(88% 0.005 90)', background: mode === 'zine' ? 'oklch(94% 0.03 260)' : '#fff', color: mode === 'zine' ? ACCENT : 'inherit', cursor: 'pointer' }}
+        style={{ padding: '6px 12px', fontSize: 12, fontWeight: mode === 'zine' ? 700 : 400, border: 'none', borderLeft: '1px solid ' + UI.BORDER, background: mode === 'zine' ? UI.ACCENT_SOFT : UI.SURFACE, color: mode === 'zine' ? ACCENT : 'inherit', cursor: 'pointer' }}
       >{t.modeZine}</button>
     </div>
   );
@@ -25,6 +58,9 @@ function App() {
   });
   const [mode, setMode] = useState(() => {
     try { return localStorage.getItem('collage-mode') || 'collage'; } catch (e) { return 'collage'; }
+  });
+  const [theme, setTheme] = useState(() => {
+    try { return localStorage.getItem('collage-theme') || 'studio'; } catch (e) { return 'studio'; }
   });
   const [zineProject, setZineProject] = useState(() => Collage.createDefaultZineProject());
   const [zinePhotos, setZinePhotos] = useState([]);
@@ -39,6 +75,11 @@ function App() {
   useEffect(() => {
     try { localStorage.setItem('collage-mode', mode); } catch (e) { /* ignore */ }
   }, [mode]);
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    try { localStorage.setItem('collage-theme', theme); } catch (e) { /* ignore */ }
+  }, [theme]);
 
   // Load the last-saved Zine project once on mount.
   useEffect(() => {
@@ -98,6 +139,13 @@ function App() {
     />
   );
 
+  const themeSwitch = (
+    <ThemeSwitch
+      theme={theme}
+      onChange={setTheme}
+    />
+  );
+
   const resetZine = () => {
     (zinePhotos || []).forEach(p => {
       if (p && p.url) try { URL.revokeObjectURL(p.url); } catch (e) { /* ignore */ }
@@ -116,6 +164,7 @@ function App() {
         lang={lang}
         onLangChange={onLangChange}
         modeSwitch={modeSwitch}
+        themeSwitch={themeSwitch}
         project={zineProject}
         setProject={setZineProject}
         photos={zinePhotos}
@@ -132,6 +181,7 @@ function App() {
       lang={lang}
       onLangChange={onLangChange}
       modeSwitch={modeSwitch}
+      themeSwitch={themeSwitch}
     />
   );
 }

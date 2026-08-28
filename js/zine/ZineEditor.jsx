@@ -3,6 +3,7 @@ window.Collage = window.Collage || {};
 (function (C) {
   const { useState, useRef, useEffect } = React;
   const ACCENT = C.ACCENT;
+  const UI = C.UI;
   const GAP_SWATCHES = C.GAP_SWATCHES;
 
   function LayoutThumb({ layoutId, selected, label, onClick }) {
@@ -11,14 +12,14 @@ window.Collage = window.Collage || {};
       <button
         type="button"
         onClick={onClick}
-        style={{ padding: 6, borderRadius: 8, border: '1px solid ' + (selected ? ACCENT : 'transparent'), background: selected ? 'oklch(94% 0.03 260)' : 'transparent', cursor: 'pointer' }}
+        style={{ padding: 6, borderRadius: 8, border: '1px solid ' + (selected ? ACCENT : 'transparent'), background: selected ? UI.ACCENT_SOFT : 'transparent', cursor: 'pointer' }}
       >
-        <div style={{ position: 'relative', width: '100%', aspectRatio: '3/4', background: 'oklch(93% 0.005 90)', borderRadius: 3, overflow: 'hidden' }}>
+        <div style={{ position: 'relative', width: '100%', aspectRatio: '3/4', background: UI.SURFACE_SUNKEN, borderRadius: 3, overflow: 'hidden' }}>
           {(layout.imageSlots || []).map((r, idx) => (
-            <div key={idx} style={{ position: 'absolute', left: (r.x * 100) + '%', top: (r.y * 100) + '%', width: (r.w * 100) + '%', height: (r.h * 100) + '%', background: '#fff', border: '1.5px solid oklch(93% 0.005 90)' }} />
+            <div key={idx} style={{ position: 'absolute', left: (r.x * 100) + '%', top: (r.y * 100) + '%', width: (r.w * 100) + '%', height: (r.h * 100) + '%', background: UI.SURFACE, border: '1.5px solid ' + UI.SURFACE_SUNKEN }} />
           ))}
         </div>
-        <div style={{ fontSize: 10.5, marginTop: 5, color: 'oklch(40% 0.01 90)', textAlign: 'center', lineHeight: 1.2 }}>{label}</div>
+        <div style={{ fontSize: 10.5, marginTop: 5, color: UI.TEXT_DIM, textAlign: 'center', lineHeight: 1.2 }}>{label}</div>
       </button>
     );
   }
@@ -47,16 +48,16 @@ window.Collage = window.Collage || {};
             ))}
           </span>
           <span style={{ flex: 1 }}>{(names && names[active.id]) || active.id}</span>
-          <span style={{ fontSize: 10, color: 'oklch(55% 0.01 90)' }}>▾</span>
+          <span style={{ fontSize: 10, color: UI.TEXT_MUTED }}>▾</span>
         </button>
         {open && (
-          <div style={{ position: 'absolute', top: '100%', left: 0, right: 0, marginTop: 4, background: '#fff', border: '1px solid oklch(88% 0.005 90)', borderRadius: 8, boxShadow: '0 6px 20px rgba(0,0,0,0.12)', zIndex: 20, overflow: 'hidden' }}>
+          <div style={{ position: 'absolute', top: '100%', left: 0, right: 0, marginTop: 4, background: UI.SURFACE, border: '1px solid ' + UI.BORDER, borderRadius: 8, boxShadow: '0 6px 20px rgba(0,0,0,0.12)', zIndex: 20, overflow: 'hidden' }}>
             {palettes.map(p => (
               <button
                 key={p.id}
                 type="button"
                 onClick={() => { onSelect(p.id); setOpen(false); }}
-                style={{ display: 'flex', alignItems: 'center', gap: 8, width: '100%', padding: '8px 10px', border: 'none', background: p.id === activeId ? 'oklch(94% 0.03 260)' : 'transparent', cursor: 'pointer', textAlign: 'left' }}
+                style={{ display: 'flex', alignItems: 'center', gap: 8, width: '100%', padding: '8px 10px', border: 'none', background: p.id === activeId ? UI.ACCENT_SOFT : 'transparent', cursor: 'pointer', textAlign: 'left' }}
               >
                 <span style={{ display: 'flex', gap: 2 }}>
                   {p.swatches.slice(0, 5).map((c, i) => (
@@ -83,21 +84,21 @@ window.Collage = window.Collage || {};
         style={{
           padding: 6, borderRadius: 8,
           border: '1px solid ' + (selected ? ACCENT : 'transparent'),
-          background: selected ? 'oklch(94% 0.03 260)' : 'transparent',
+          background: selected ? UI.ACCENT_SOFT : 'transparent',
           cursor: disabled ? 'not-allowed' : 'pointer',
           opacity: disabled ? 0.4 : 1,
         }}
       >
-        <div style={{ position: 'relative', width: '100%', aspectRatio: '3/4', background: 'oklch(93% 0.005 90)', borderRadius: 3, overflow: 'hidden', display: 'flex' }}>
-          <div style={{ flex: 1, background: '#fff', borderRight: '1.5px dashed oklch(80% 0.01 90)' }} />
-          <div style={{ flex: 1, background: '#fff' }} />
+        <div style={{ position: 'relative', width: '100%', aspectRatio: '3/4', background: UI.SURFACE_SUNKEN, borderRadius: 3, overflow: 'hidden', display: 'flex' }}>
+          <div style={{ flex: 1, background: UI.SURFACE, borderRight: '1.5px dashed ' + UI.BORDER_DASHED }} />
+          <div style={{ flex: 1, background: UI.SURFACE }} />
         </div>
-        <div style={{ fontSize: 10.5, marginTop: 5, color: 'oklch(40% 0.01 90)', textAlign: 'center', lineHeight: 1.2 }}>{label}</div>
+        <div style={{ fontSize: 10.5, marginTop: 5, color: UI.TEXT_DIM, textAlign: 'center', lineHeight: 1.2 }}>{label}</div>
       </button>
     );
   }
 
-  function ZineEditor({ lang, onLangChange, modeSwitch, project, setProject, photos, setPhotos, bgImages, setBgImages, onResetZine }) {
+  function ZineEditor({ lang, onLangChange, modeSwitch, themeSwitch, project, setProject, photos, setPhotos, bgImages, setBgImages, onResetZine }) {
     const t = C.STRINGS[lang];
     const z = t.zine;
     const [selectedIndex, setSelectedIndex] = useState(0);
@@ -684,11 +685,12 @@ window.Collage = window.Collage || {};
           {modeSwitch}
           <button type="button" onClick={onReset} className="app-btn" style={{ padding: '6px 10px', fontSize: 12 }}>{z.newZine}</button>
           <div style={{ flex: 1 }} />
-          <div style={{ display: 'flex', border: '1px solid oklch(88% 0.005 90)', borderRadius: 6, overflow: 'hidden' }}>
-            <button onClick={() => onLangChange('fr')} style={{ padding: '6px 10px', fontSize: 12, fontWeight: lang === 'fr' ? 700 : 400, border: 'none', background: lang === 'fr' ? 'oklch(94% 0.03 260)' : '#fff', color: lang === 'fr' ? ACCENT : 'inherit', cursor: 'pointer' }}>FR</button>
-            <button onClick={() => onLangChange('ja')} style={{ padding: '6px 10px', fontSize: 12, fontWeight: lang === 'ja' ? 700 : 400, border: 'none', borderLeft: '1px solid oklch(88% 0.005 90)', background: lang === 'ja' ? 'oklch(94% 0.03 260)' : '#fff', color: lang === 'ja' ? ACCENT : 'inherit', cursor: 'pointer' }}>日本語</button>
+          {themeSwitch}
+          <div style={{ display: 'flex', border: '1px solid ' + UI.BORDER, borderRadius: 6, overflow: 'hidden' }}>
+            <button onClick={() => onLangChange('fr')} style={{ padding: '6px 10px', fontSize: 12, fontWeight: lang === 'fr' ? 700 : 400, border: 'none', background: lang === 'fr' ? UI.ACCENT_SOFT : UI.SURFACE, color: lang === 'fr' ? ACCENT : 'inherit', cursor: 'pointer' }}>FR</button>
+            <button onClick={() => onLangChange('ja')} style={{ padding: '6px 10px', fontSize: 12, fontWeight: lang === 'ja' ? 700 : 400, border: 'none', borderLeft: '1px solid ' + UI.BORDER, background: lang === 'ja' ? UI.ACCENT_SOFT : UI.SURFACE, color: lang === 'ja' ? ACCENT : 'inherit', cursor: 'pointer' }}>日本語</button>
           </div>
-          <label style={{ display: 'flex', flexDirection: 'column', gap: 2, fontSize: 11, color: 'oklch(50% 0.01 90)' }}>
+          <label style={{ display: 'flex', flexDirection: 'column', gap: 2, fontSize: 11, color: UI.TEXT_FAINT }}>
             {z.formatPresetLabel}
             <select className="app-select" value={formatId} onChange={e => onChangeFormat(e.target.value)}>
               {C.ZINE_PRESET_GROUPS.map(g => (
@@ -702,11 +704,11 @@ window.Collage = window.Collage || {};
           </label>
           {project.format.custom && (
             <>
-              <label style={{ display: 'flex', flexDirection: 'column', gap: 2, fontSize: 11, color: 'oklch(50% 0.01 90)' }}>
+              <label style={{ display: 'flex', flexDirection: 'column', gap: 2, fontSize: 11, color: UI.TEXT_FAINT }}>
                 {z.customWidth}
                 <input className="app-select" type="number" min="50" max="500" value={project.format.widthMm} onChange={e => setProject(prev => Object.assign({}, prev, { format: C.resolveZineFormat({ id: 'custom-flat', widthMm: parseFloat(e.target.value) || 148, heightMm: prev.format.heightMm }) }))} style={{ width: 72 }} />
               </label>
-              <label style={{ display: 'flex', flexDirection: 'column', gap: 2, fontSize: 11, color: 'oklch(50% 0.01 90)' }}>
+              <label style={{ display: 'flex', flexDirection: 'column', gap: 2, fontSize: 11, color: UI.TEXT_FAINT }}>
                 {z.customHeight}
                 <input className="app-select" type="number" min="50" max="500" value={project.format.heightMm} onChange={e => setProject(prev => Object.assign({}, prev, { format: C.resolveZineFormat({ id: 'custom-flat', widthMm: prev.format.widthMm, heightMm: parseFloat(e.target.value) || 210 }) }))} style={{ width: 72 }} />
               </label>
@@ -718,7 +720,7 @@ window.Collage = window.Collage || {};
           </button>
         </div>
         {mechanic !== 'sequential' && (
-          <div style={{ padding: '4px 20px', fontSize: 11, color: 'oklch(55% 0.01 90)', background: 'oklch(98.5% 0.003 90)', borderBottom: '1px solid oklch(92% 0.005 90)', flexShrink: 0 }}>
+          <div style={{ padding: '4px 20px', fontSize: 11, color: UI.TEXT_MUTED, background: UI.SURFACE_ALT, borderBottom: '1px solid ' + UI.BORDER_STRONG, flexShrink: 0 }}>
             {z.presetHints[formatId]}
             {mechanic === 'imposed' && (() => {
               const padded = C.paddedPageCount(project.pages.length, project.format);
@@ -735,7 +737,7 @@ window.Collage = window.Collage || {};
         )}
 
         <div style={{ display: 'flex', flex: 1, minHeight: 0 }}>
-          <div style={{ width: 230, flexShrink: 0, background: '#fff', borderRight: '1px solid oklch(90% 0.005 90)', padding: 16, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 18 }}>
+          <div className="app-side-panel" style={{ width: 230, flexShrink: 0, background: UI.SURFACE, borderRight: '1px solid ' + UI.BORDER_STRONG, padding: 16, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 18 }}>
             <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
               <span className="app-panel-header" style={{ marginBottom: 0 }}>{z.titleLabel}</span>
               <input
@@ -753,7 +755,7 @@ window.Collage = window.Collage || {};
                 if (!idsInCategory.length) return null;
                 return (
                   <div key={cat} style={{ marginBottom: 14 }}>
-                    <div style={{ fontSize: 10.5, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'oklch(58% 0.01 90)', marginBottom: 6 }}>
+                    <div style={{ fontSize: 10.5, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: UI.TEXT_QUIET, marginBottom: 6 }}>
                       {z.layoutCategories[cat] || cat}
                     </div>
                     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
@@ -771,7 +773,7 @@ window.Collage = window.Collage || {};
                 );
               })}
               <div style={{ marginBottom: 14 }}>
-                <div style={{ fontSize: 10.5, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'oklch(58% 0.01 90)', marginBottom: 6 }}>
+                <div style={{ fontSize: 10.5, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: UI.TEXT_QUIET, marginBottom: 6 }}>
                   {z.spreadCategoryLabel}
                 </div>
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
@@ -783,7 +785,7 @@ window.Collage = window.Collage || {};
                     onClick={onToggleSpread}
                   />
                 </div>
-                <div style={{ fontSize: 11, color: 'oklch(55% 0.01 90)', lineHeight: 1.4, marginTop: 6 }}>
+                <div style={{ fontSize: 11, color: UI.TEXT_MUTED, lineHeight: 1.4, marginTop: 6 }}>
                   {spreadStatusMessage}
                 </div>
               </div>
@@ -810,11 +812,11 @@ window.Collage = window.Collage || {};
               </button>
               {printOpen && (
                 <div style={{ display: 'flex', gap: 8 }}>
-                  <label style={{ flex: 1, fontSize: 11, color: 'oklch(50% 0.01 90)', display: 'flex', flexDirection: 'column', gap: 4 }}>
+                  <label style={{ flex: 1, fontSize: 11, color: UI.TEXT_FAINT, display: 'flex', flexDirection: 'column', gap: 4 }}>
                     {z.marginLabel}
                     <input className="app-input" type="number" min="0" max="30" value={project.export.marginMm} onChange={e => setProject(prev => Object.assign({}, prev, { export: Object.assign({}, prev.export, { marginMm: parseFloat(e.target.value) || 0 }) }))} />
                   </label>
-                  <label style={{ flex: 1, fontSize: 11, color: 'oklch(50% 0.01 90)', display: 'flex', flexDirection: 'column', gap: 4 }}>
+                  <label style={{ flex: 1, fontSize: 11, color: UI.TEXT_FAINT, display: 'flex', flexDirection: 'column', gap: 4 }}>
                     {z.bleedLabel}
                     <input className="app-input" type="number" min="0" max="10" value={project.export.bleedMm} onChange={e => setProject(prev => Object.assign({}, prev, { export: Object.assign({}, prev.export, { bleedMm: parseFloat(e.target.value) || 0 }) }))} />
                   </label>
@@ -825,7 +827,7 @@ window.Collage = window.Collage || {};
 
           <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
             <div className="app-photo-strip">
-              <button onClick={addPhotosToStrip} disabled={converting} title={converting ? z.converting : undefined} style={{ flexShrink: 0, width: 56, height: 56, borderRadius: 8, border: '1.5px dashed oklch(75% 0.01 90)', background: '#fff', color: 'oklch(50% 0.01 90)', fontSize: 22, cursor: converting ? 'default' : 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{converting ? <span className="app-spinner" /> : '+'}</button>
+              <button onClick={addPhotosToStrip} disabled={converting} title={converting ? z.converting : undefined} style={{ flexShrink: 0, width: 56, height: 56, borderRadius: 8, border: '1.5px dashed ' + UI.BORDER_DASHED, background: UI.SURFACE, color: UI.TEXT_FAINT, fontSize: 22, cursor: converting ? 'default' : 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{converting ? <span className="app-spinner" /> : '+'}</button>
               {photos.map(p => (
                 <div
                   key={p.id}
@@ -896,23 +898,23 @@ window.Collage = window.Collage || {};
           </div>
 
           <div className="app-side-panel-right">
-            <div style={{ marginBottom: 20, paddingBottom: 16, borderBottom: '1px solid oklch(90% 0.005 90)' }}>
+            <div style={{ marginBottom: 20, paddingBottom: 16, borderBottom: '1px solid ' + UI.BORDER_STRONG }}>
               <div className="app-panel-header">{z.pageBackground}</div>
-              <div style={{ display: 'flex', border: '1px solid oklch(88% 0.005 90)', borderRadius: 6, overflow: 'hidden', marginBottom: 12 }}>
+              <div style={{ display: 'flex', border: '1px solid ' + UI.BORDER, borderRadius: 6, overflow: 'hidden', marginBottom: 12 }}>
                 <button
                   type="button"
                   onClick={selectBgColorTab}
-                  style={{ flex: 1, padding: '6px 10px', fontSize: 12, fontWeight: bgTab === 'color' ? 700 : 400, border: 'none', background: bgTab === 'color' ? 'oklch(94% 0.03 260)' : '#fff', color: bgTab === 'color' ? ACCENT : 'inherit', cursor: 'pointer' }}
+                  style={{ flex: 1, padding: '6px 10px', fontSize: 12, fontWeight: bgTab === 'color' ? 700 : 400, border: 'none', background: bgTab === 'color' ? UI.ACCENT_SOFT : UI.SURFACE, color: bgTab === 'color' ? ACCENT : 'inherit', cursor: 'pointer' }}
                 >{z.bgTabColor}</button>
                 <button
                   type="button"
                   onClick={selectBgImageTab}
-                  style={{ flex: 1, padding: '6px 10px', fontSize: 12, fontWeight: bgTab === 'image' ? 700 : 400, border: 'none', borderLeft: '1px solid oklch(88% 0.005 90)', background: bgTab === 'image' ? 'oklch(94% 0.03 260)' : '#fff', color: bgTab === 'image' ? ACCENT : 'inherit', cursor: 'pointer' }}
+                  style={{ flex: 1, padding: '6px 10px', fontSize: 12, fontWeight: bgTab === 'image' ? 700 : 400, border: 'none', borderLeft: '1px solid ' + UI.BORDER, background: bgTab === 'image' ? UI.ACCENT_SOFT : UI.SURFACE, color: bgTab === 'image' ? ACCENT : 'inherit', cursor: 'pointer' }}
                 >{z.bgTabImage}</button>
               </div>
               {bgTab === 'color' ? (
                 <>
-                  <label style={{ display: 'block', fontSize: 12.5, color: 'oklch(45% 0.01 90)', marginBottom: 6 }}>{z.paletteLabel}</label>
+                  <label style={{ display: 'block', fontSize: 12.5, color: UI.TEXT_LABEL, marginBottom: 6 }}>{z.paletteLabel}</label>
                   <PaletteDropdown
                     palettes={C.BG_PALETTE_CATALOG}
                     activeId={bgPaletteId}
@@ -925,21 +927,21 @@ window.Collage = window.Collage || {};
                         key={c}
                         type="button"
                         onClick={() => updatePage(selectedIndex, p => Object.assign({}, p, { background: c, backgroundImageId: null }))}
-                        style={{ width: 30, height: 30, borderRadius: 6, border: page && page.background === c ? '2px solid ' + ACCENT : '1px solid oklch(85% 0.005 90)', background: c, cursor: 'pointer' }}
+                        style={{ width: 30, height: 30, borderRadius: 6, border: page && page.background === c ? '2px solid ' + ACCENT : '1px solid ' + UI.BORDER_SOFT, background: c, cursor: 'pointer' }}
                       />
                     ))}
                     <input
                       type="color"
                       value={(page && page.background) || '#ffffff'}
                       onChange={e => updatePage(selectedIndex, p => Object.assign({}, p, { background: e.target.value, backgroundImageId: null }))}
-                      style={{ width: 30, height: 30, padding: 0, borderRadius: 6, border: '1px solid oklch(85% 0.005 90)', cursor: 'pointer' }}
+                      style={{ width: 30, height: 30, padding: 0, borderRadius: 6, border: '1px solid ' + UI.BORDER_SOFT, cursor: 'pointer' }}
                     />
                     {!!window.EyeDropper && (
                       <button
                         type="button"
                         onClick={pickBgColorFromScreen}
                         title={z.eyedropper}
-                        style={{ width: 30, height: 30, padding: 0, borderRadius: 6, border: '1px solid oklch(85% 0.005 90)', background: '#fff', color: 'oklch(45% 0.01 90)', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+                        style={{ width: 30, height: 30, padding: 0, borderRadius: 6, border: '1px solid ' + UI.BORDER_SOFT, background: UI.SURFACE, color: UI.TEXT_LABEL, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
                       >
                         <svg width="16" height="16" viewBox="0 0 16 16">
                           <g transform="rotate(45 8 8)">
@@ -958,7 +960,7 @@ window.Collage = window.Collage || {};
                     onClick={addBgImagesToLibrary}
                     disabled={converting}
                     title={converting ? z.converting : undefined}
-                    style={{ width: 44, height: 44, borderRadius: 6, border: '1.5px dashed oklch(75% 0.01 90)', background: '#fff', color: 'oklch(50% 0.01 90)', fontSize: 20, cursor: converting ? 'default' : 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+                    style={{ width: 44, height: 44, borderRadius: 6, border: '1.5px dashed ' + UI.BORDER_DASHED, background: UI.SURFACE, color: UI.TEXT_FAINT, fontSize: 20, cursor: converting ? 'default' : 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
                   >{converting ? <span className="app-spinner" /> : '+'}</button>
                   {(bgImages || []).map(b => (
                     <div key={b.id} style={{ position: 'relative', width: 44, height: 44 }}>
@@ -997,7 +999,7 @@ window.Collage = window.Collage || {};
                 >{selectedFrame.frame === 'border' ? z.borderOff : z.borderOn}</button>
                 {selectedFrame.frame === 'border' && (
                   <>
-                    <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 12.5, color: 'oklch(45% 0.01 90)' }}>
+                    <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 12.5, color: UI.TEXT_LABEL }}>
                       {z.borderWidthLabel}
                       <input
                         type="range" min="0.5" max="6" step="0.1"
@@ -1006,21 +1008,21 @@ window.Collage = window.Collage || {};
                       />
                     </label>
                     <div>
-                      <div style={{ fontSize: 12.5, color: 'oklch(45% 0.01 90)', marginBottom: 6 }}>{z.borderColorLabel}</div>
+                      <div style={{ fontSize: 12.5, color: UI.TEXT_LABEL, marginBottom: 6 }}>{z.borderColorLabel}</div>
                       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                         {['#000000'].concat(GAP_SWATCHES).filter((c, i, arr) => arr.indexOf(c) === i).map(c => (
                           <button
                             key={c}
                             type="button"
                             onClick={() => onUpdateFrameBorder(selectedImageIndex, { borderColor: c })}
-                            style={{ width: 30, height: 30, borderRadius: 6, border: (selectedFrame.borderColor || '#000000') === c ? '2px solid ' + ACCENT : '1px solid oklch(85% 0.005 90)', background: c, cursor: 'pointer' }}
+                            style={{ width: 30, height: 30, borderRadius: 6, border: (selectedFrame.borderColor || '#000000') === c ? '2px solid ' + ACCENT : '1px solid ' + UI.BORDER_SOFT, background: c, cursor: 'pointer' }}
                           />
                         ))}
                         <input
                           type="color"
                           value={selectedFrame.borderColor || '#000000'}
                           onChange={e => onUpdateFrameBorder(selectedImageIndex, { borderColor: e.target.value })}
-                          style={{ width: 30, height: 30, padding: 0, borderRadius: 6, border: '1px solid oklch(85% 0.005 90)', cursor: 'pointer' }}
+                          style={{ width: 30, height: 30, padding: 0, borderRadius: 6, border: '1px solid ' + UI.BORDER_SOFT, cursor: 'pointer' }}
                         />
                       </div>
                     </div>
@@ -1028,7 +1030,7 @@ window.Collage = window.Collage || {};
                 )}
                 {selectedImage && selectedImage.photoId ? (
                   <>
-                    <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 12.5, color: 'oklch(45% 0.01 90)' }}>
+                    <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 12.5, color: UI.TEXT_LABEL }}>
                       <span style={{ display: 'flex', justifyContent: 'space-between' }}>
                         {t.zoomLabel}
                         <span style={{ fontVariantNumeric: 'tabular-nums', color: zoomSnapTargets.indexOf(selectedImage.zoom || 1) >= 0 ? ACCENT : undefined, fontWeight: zoomSnapTargets.indexOf(selectedImage.zoom || 1) >= 0 ? 700 : 400 }}>
@@ -1045,7 +1047,7 @@ window.Collage = window.Collage || {};
                         {zoomSnapTargets.map(v => <option key={v} value={v}></option>)}
                       </datalist>
                     </label>
-                    <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 12.5, color: 'oklch(45% 0.01 90)' }}>
+                    <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 12.5, color: UI.TEXT_LABEL }}>
                       <span style={{ display: 'flex', justifyContent: 'space-between' }}>
                         {t.rotationLabel}
                         <span style={{ fontVariantNumeric: 'tabular-nums', color: C.ROTATION_SNAP_TARGETS.indexOf(selectedImage.rot || 0) >= 0 ? ACCENT : undefined, fontWeight: C.ROTATION_SNAP_TARGETS.indexOf(selectedImage.rot || 0) >= 0 ? 700 : 400 }}>
@@ -1062,20 +1064,20 @@ window.Collage = window.Collage || {};
                         {C.ROTATION_SNAP_TARGETS.map(v => <option key={v} value={v}></option>)}
                       </datalist>
                     </label>
-                    <div style={{ fontSize: 11.5, color: 'oklch(55% 0.01 90)', lineHeight: 1.5 }}>{z.frameHint}</div>
+                    <div style={{ fontSize: 11.5, color: UI.TEXT_MUTED, lineHeight: 1.5 }}>{z.frameHint}</div>
                     <div style={{ display: 'flex', gap: 8 }}>
                       <button type="button" onClick={() => onAddPhotoFile(selectedImageIndex)} className="app-btn" style={{ flex: 1 }}>{t.replace}</button>
                       <button type="button" onClick={() => onUpdateImage(selectedImageIndex, { panX: 0, panY: 0, zoom: 1, rot: 0 })} className="app-btn" style={{ flex: 1 }}>{t.reset}</button>
                     </div>
                     {selectedImageIndex === 0 && (canOfferSpread || isSpreadActive) && (
-                      <div style={{ borderTop: '1px solid oklch(90% 0.005 90)', paddingTop: 14, display: 'flex', flexDirection: 'column', gap: 8 }}>
+                      <div style={{ borderTop: '1px solid ' + UI.BORDER_STRONG, paddingTop: 14, display: 'flex', flexDirection: 'column', gap: 8 }}>
                         <button
                           type="button"
                           className="app-btn"
                           onClick={onToggleSpread}
                           style={isSpreadActive ? { borderColor: ACCENT, color: ACCENT } : undefined}
                         >{isSpreadActive ? z.spreadOff : z.spreadOn}</button>
-                        <div style={{ fontSize: 11.5, color: 'oklch(55% 0.01 90)', lineHeight: 1.5 }}>
+                        <div style={{ fontSize: 11.5, color: UI.TEXT_MUTED, lineHeight: 1.5 }}>
                           {isSpreadActive && spreadPair
                             ? z.spreadHintActive.replace('{page}', String(spreadPair.partnerIndex + 1))
                             : z.spreadHint}
@@ -1099,17 +1101,17 @@ window.Collage = window.Collage || {};
                     >{t.removePhoto}</button>
                   </>
                 ) : (
-                  <div style={{ fontSize: 11.5, color: 'oklch(55% 0.01 90)', lineHeight: 1.5 }}>{z.frameHintEmpty}</div>
+                  <div style={{ fontSize: 11.5, color: UI.TEXT_MUTED, lineHeight: 1.5 }}>{z.frameHintEmpty}</div>
                 )}
                 <button type="button" className="app-btn" onClick={() => onResetFrame(selectedImageIndex)}>{z.resetFrame}</button>
               </div>
             ) : selectedText ? (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-                <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 12.5, color: 'oklch(45% 0.01 90)' }}>
+                <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 12.5, color: UI.TEXT_LABEL }}>
                   {z.textContent}
                   <textarea value={selectedText.content} onChange={e => onUpdateText(selectedTextId, { content: e.target.value })} rows={3} className="app-input" style={{ resize: 'vertical', width: '100%' }} />
                 </label>
-                <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 12.5, color: 'oklch(45% 0.01 90)' }}>
+                <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 12.5, color: UI.TEXT_LABEL }}>
                   {z.textFont}
                   <select
                     className="app-select"
@@ -1125,19 +1127,19 @@ window.Collage = window.Collage || {};
                     ))}
                   </select>
                 </label>
-                <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 12.5, color: 'oklch(45% 0.01 90)' }}>
+                <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 12.5, color: UI.TEXT_LABEL }}>
                   <span style={{ display: 'flex', justifyContent: 'space-between' }}>
                     {z.textSize}
                     <span style={{ fontVariantNumeric: 'tabular-nums' }}>{selectedText.fontSizePx || 14}px</span>
                   </span>
                   <input type="range" min="8" max="300" value={selectedText.fontSizePx || 14} onChange={e => onUpdateText(selectedTextId, { fontSizePx: parseInt(e.target.value, 10) })} />
                 </label>
-                <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 12.5, color: 'oklch(45% 0.01 90)' }}>
+                <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 12.5, color: UI.TEXT_LABEL }}>
                   {z.textColor}
-                  <input type="color" value={selectedText.color || '#222222'} onChange={e => onUpdateText(selectedTextId, { color: e.target.value })} style={{ width: 30, height: 30, border: '1px solid oklch(85% 0.005 90)', borderRadius: 6, cursor: 'pointer', padding: 0 }} />
+                  <input type="color" value={selectedText.color || '#222222'} onChange={e => onUpdateText(selectedTextId, { color: e.target.value })} style={{ width: 30, height: 30, border: '1px solid ' + UI.BORDER_SOFT, borderRadius: 6, cursor: 'pointer', padding: 0 }} />
                 </label>
                 <div>
-                  <div style={{ fontSize: 12.5, color: 'oklch(45% 0.01 90)', marginBottom: 6 }}>{z.textAlign}</div>
+                  <div style={{ fontSize: 12.5, color: UI.TEXT_LABEL, marginBottom: 6 }}>{z.textAlign}</div>
                   <div style={{ display: 'flex', gap: 6 }}>
                     {['left', 'center', 'right'].map(al => (
                       <button
@@ -1150,7 +1152,7 @@ window.Collage = window.Collage || {};
                     ))}
                   </div>
                 </div>
-                <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 12.5, color: 'oklch(45% 0.01 90)' }}>
+                <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 12.5, color: UI.TEXT_LABEL }}>
                   <span style={{ display: 'flex', justifyContent: 'space-between' }}>
                     {t.rotationLabel}
                     <span style={{ fontVariantNumeric: 'tabular-nums', color: C.ROTATION_SNAP_TARGETS.indexOf(selectedText.rot || 0) >= 0 ? ACCENT : undefined, fontWeight: C.ROTATION_SNAP_TARGETS.indexOf(selectedText.rot || 0) >= 0 ? 700 : 400 }}>
@@ -1182,10 +1184,10 @@ window.Collage = window.Collage || {};
             onClick={() => setShowPreview(false)}
           >
             <div
-              style={{ background: '#fff', borderRadius: 10, width: mechanic === 'sequential' ? 'min(720px, 100%)' : 'min(900px, 100%)', maxHeight: '90vh', display: 'flex', flexDirection: 'column', overflow: 'hidden', boxShadow: '0 8px 40px rgba(0,0,0,0.25)' }}
+              style={{ background: UI.SURFACE, borderRadius: 10, width: mechanic === 'sequential' ? 'min(720px, 100%)' : 'min(900px, 100%)', maxHeight: '90vh', display: 'flex', flexDirection: 'column', overflow: 'hidden', boxShadow: '0 8px 40px rgba(0,0,0,0.25)' }}
               onClick={e => e.stopPropagation()}
             >
-              <div style={{ display: 'flex', alignItems: 'center', padding: '12px 16px', borderBottom: '1px solid oklch(90% 0.005 90)' }}>
+              <div style={{ display: 'flex', alignItems: 'center', padding: '12px 16px', borderBottom: '1px solid ' + UI.BORDER_STRONG }}>
                 <div style={{ fontWeight: 700, fontSize: 14 }}>{z.preview}</div>
                 <div style={{ flex: 1 }} />
                 <button type="button" className="app-btn" onClick={() => setShowPreview(false)}>{z.closePreview}</button>
