@@ -1,10 +1,12 @@
 window.Collage = window.Collage || {};
 
 (function (C) {
-  function MiniPage({ page, photos, project, label, fill }) {
+  function MiniPage({ page, photos, bgImages, project, label, fill }) {
     const style = C.getZineStyle(project.styleId);
     const resolved = C.resolvePageLayout(page, style, project);
     const ratio = C.getPagePixelSize(project.format, { bleedMm: 0 }).ratio;
+    const isFullBleed = C.pageIsFullBleedSingle(page);
+    const bgImage = page.backgroundImageId ? (bgImages || []).find(b => b.id === page.backgroundImageId) : null;
 
     return (
       <div style={fill ? { width: '100%', height: '100%', display: 'flex', flexDirection: 'column' } : { flex: 1, maxWidth: 220 }}>
@@ -18,7 +20,11 @@ window.Collage = window.Collage || {};
           minHeight: fill ? 0 : undefined,
           aspectRatio: fill ? undefined : String(ratio),
           height: fill ? '100%' : undefined,
-          background: page.background || style.paperColor,
+          background: bgImage ? undefined : (page.background || style.paperColor),
+          backgroundImage: bgImage ? 'url(' + bgImage.url + ')' : undefined,
+          backgroundSize: bgImage ? 'cover' : undefined,
+          backgroundPosition: bgImage ? 'center' : undefined,
+          backgroundRepeat: bgImage ? 'no-repeat' : undefined,
           boxShadow: fill ? 'none' : '0 1px 10px rgba(0,0,0,0.1)',
           overflow: 'hidden',
           borderRadius: fill ? 0 : 2,
@@ -43,18 +49,25 @@ window.Collage = window.Collage || {};
                   overflow: 'hidden',
                 }}>
                   <div style={Object.assign({}, C.spreadWrapperStyle(a && a.spread), { transform: C.photoTransformStyle(a), transformOrigin: 'center' })}>
-                    <img src={photo.url} alt="" style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
+                    <img src={photo.url} alt="" style={{ width: '100%', height: '100%', objectFit: isFullBleed ? 'cover' : 'contain' }} />
                   </div>
                 </div>
               </div>
             );
           })}
-          {(page.texts || []).slice(0, 1).map(tx => (
+          {(page.texts || []).map(tx => (
             <div key={tx.id} style={{
               position: 'absolute',
               left: (tx.x * 100) + '%',
               top: (tx.y * 100) + '%',
               width: (tx.w * 100) + '%',
+              height: (tx.h * 100) + '%',
+              transform: tx.rot ? 'rotate(' + tx.rot + 'deg)' : undefined,
+              transformOrigin: 'center',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: tx.align === 'left' ? 'flex-start' : (tx.align === 'right' ? 'flex-end' : 'center'),
+              fontFamily: tx.fontFamily,
               fontSize: fill ? 7 : 8,
               textAlign: tx.align,
               color: tx.color,
@@ -68,7 +81,7 @@ window.Collage = window.Collage || {};
     );
   }
 
-  function BookletPreview({ project, photos, lang }) {
+  function BookletPreview({ project, photos, bgImages, lang }) {
     const z = C.STRINGS[lang].zine;
     const pages = project.pages || [];
     const spreads = [];
@@ -95,13 +108,13 @@ window.Collage = window.Collage || {};
               <div style={{ flex: 1 }} />
             ) : (
               sp.left ? (
-                <MiniPage page={sp.left} photos={photos} project={project} label={(sp.leftIndex + 1)} />
+                <MiniPage page={sp.left} photos={photos} bgImages={bgImages} project={project} label={(sp.leftIndex + 1)} />
               ) : (
                 <div style={{ flex: 1 }} />
               )
             )}
             {sp.right ? (
-              <MiniPage page={sp.right} photos={photos} project={project} label={sp.kind === 'cover' ? z.cover : (sp.rightIndex + 1)} />
+              <MiniPage page={sp.right} photos={photos} bgImages={bgImages} project={project} label={sp.kind === 'cover' ? z.cover : (sp.rightIndex + 1)} />
             ) : (
               <div style={{ flex: 1 }} />
             )}
@@ -112,7 +125,7 @@ window.Collage = window.Collage || {};
   }
 
   /** Preview of the printable A4 landscape fold sheet (2×4 panels, top row upside-down). */
-  function OnesheetPreview({ project, photos, lang }) {
+  function OnesheetPreview({ project, photos, bgImages, lang }) {
     const z = C.STRINGS[lang].zine;
     const style = C.getZineStyle(project.styleId);
     const eight = C.padOrTrimToEightPages(project.pages, style.paperColor);
@@ -159,7 +172,7 @@ window.Collage = window.Collage || {};
                   inset: 0,
                   transform: cell.rotate180 ? 'rotate(180deg)' : undefined,
                 }}>
-                  <MiniPage page={page} photos={photos} project={panelProject} fill />
+                  <MiniPage page={page} photos={photos} bgImages={bgImages} project={panelProject} fill />
                 </div>
                 <div style={{
                   position: 'absolute',
@@ -214,7 +227,7 @@ window.Collage = window.Collage || {};
   }
 
   /** One physical sheet side (front or back) of an imposed/booklet layout. */
-  function SheetSide({ side, plan, padded, photos, project }) {
+  function SheetSide({ side, plan, padded, photos, bgImages, project }) {
     const ratio = side.sheetMm.w / side.sheetMm.h;
     return (
       <div style={{
@@ -238,7 +251,7 @@ window.Collage = window.Collage || {};
               overflow: 'hidden',
               background: '#fff',
             }}>
-              <MiniPage page={pg} photos={photos} project={panelProject} fill />
+              <MiniPage page={pg} photos={photos} bgImages={bgImages} project={panelProject} fill />
               <div style={{
                 position: 'absolute', left: 4, top: 3, fontSize: 10, fontWeight: 700,
                 color: 'oklch(45% 0.02 260)', background: 'rgba(255,255,255,0.85)',
@@ -268,7 +281,7 @@ window.Collage = window.Collage || {};
   }
 
   /** Preview of the physical A4 sheets for an 'imposed' (saddle-stitch) format. */
-  function SheetPreview({ project, photos, lang }) {
+  function SheetPreview({ project, photos, bgImages, lang }) {
     const z = C.STRINGS[lang].zine;
     const style = C.getZineStyle(project.styleId);
     const plan = C.buildSheetPlan(project, project.pages.length);
@@ -288,11 +301,11 @@ window.Collage = window.Collage || {};
           <div key={sheet.sheetIndex} style={{ display: 'flex', gap: 14, width: '100%', maxWidth: 640 }}>
             <div style={{ flex: 1 }}>
               <div style={{ fontSize: 11, color: 'oklch(50% 0.01 90)', marginBottom: 4, textAlign: 'center' }}>{z.sheetWord} {sheet.sheetIndex + 1} — {z.sideFront}</div>
-              <SheetSide side={sheet.front} plan={plan} padded={padded} photos={photos} project={project} />
+              <SheetSide side={sheet.front} plan={plan} padded={padded} photos={photos} bgImages={bgImages} project={project} />
             </div>
             <div style={{ flex: 1 }}>
               <div style={{ fontSize: 11, color: 'oklch(50% 0.01 90)', marginBottom: 4, textAlign: 'center' }}>{z.sheetWord} {sheet.sheetIndex + 1} — {z.sideBack}</div>
-              <SheetSide side={sheet.back} plan={plan} padded={padded} photos={photos} project={project} />
+              <SheetSide side={sheet.back} plan={plan} padded={padded} photos={photos} bgImages={bgImages} project={project} />
             </div>
           </div>
         ))}
@@ -300,20 +313,20 @@ window.Collage = window.Collage || {};
     );
   }
 
-  function ZinePreview({ project, photos, lang }) {
+  function ZinePreview({ project, photos, bgImages, lang }) {
     const mechanic = C.mechanicFor(project.format);
     if (mechanic === 'onesheet') {
-      return <OnesheetPreview project={project} photos={photos} lang={lang} />;
+      return <OnesheetPreview project={project} photos={photos} bgImages={bgImages} lang={lang} />;
     }
     if (mechanic === 'imposed') {
       return (
         <div style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}>
-          <BookletPreview project={project} photos={photos} lang={lang} />
-          <SheetPreview project={project} photos={photos} lang={lang} />
+          <BookletPreview project={project} photos={photos} bgImages={bgImages} lang={lang} />
+          <SheetPreview project={project} photos={photos} bgImages={bgImages} lang={lang} />
         </div>
       );
     }
-    return <BookletPreview project={project} photos={photos} lang={lang} />;
+    return <BookletPreview project={project} photos={photos} bgImages={bgImages} lang={lang} />;
   }
 
   C.BookletPreview = BookletPreview;

@@ -18,6 +18,16 @@ window.Collage = window.Collage || {};
   ];
 
   var FRAME_SNAP_PX = 8;
+  var FRAME_EDGE_ZONE_PX = 14;
+
+  /** True when the pointer is within `threshold` px of any edge of `el` — the border strip where dragging should move the whole frame instead of panning the photo inside it. */
+  function isNearFrameEdge(e, el, threshold) {
+    if (!el) return false;
+    var rect = el.getBoundingClientRect();
+    var x = e.clientX - rect.left;
+    var y = e.clientY - rect.top;
+    return x <= threshold || y <= threshold || (rect.width - x) <= threshold || (rect.height - y) <= threshold;
+  }
 
   function snapValue(v, targets, eps) {
     if (!targets) return v;
@@ -61,12 +71,14 @@ window.Collage = window.Collage || {};
     project,
     page,
     photos,
+    bgImages,
     selectedImageIndex,
     selectedTextId,
     onSelectImage,
     onSelectText,
     onUpdateImage,
     onUpdateFrame,
+    onUpdateText,
     onAssignPhoto,
     onAddPhotoFile,
     selectedStripPhoto,
@@ -77,8 +89,11 @@ window.Collage = window.Collage || {};
     const containerRef = useRef(null);
     const suppressClickRef = useRef(false);
     const [pageBox, setPageBox] = useState({ w: 420, h: 594 });
+    const [edgeHoverIndex, setEdgeHoverIndex] = useState(null);
     const style = C.getZineStyle(project.styleId);
     const resolved = C.resolvePageLayout(page, style, project);
+    const isFullBleed = C.pageIsFullBleedSingle(page);
+    const bgImage = page.backgroundImageId ? (bgImages || []).find(b => b.id === page.backgroundImageId) : null;
     const defaultSlots = C.defaultImageSlots(page, project);
     const size = C.getPagePixelSize(project.format, { bleedMm: 0, dpi: 72 });
     const ratio = size.ratio;
@@ -191,7 +206,8 @@ window.Collage = window.Collage || {};
 
     const startDrag = (index, e) => {
       const a = page.images && page.images[index];
-      const moveFrame = e.altKey || e.metaKey || !(a && a.photoId);
+      const cellEl = cellRefs.current[index];
+      const moveFrame = e.altKey || e.metaKey || !(a && a.photoId) || isNearFrameEdge(e, cellEl, FRAME_EDGE_ZONE_PX);
       if (moveFrame) {
         startFrameMove(index, e);
         return;
@@ -199,7 +215,6 @@ window.Collage = window.Collage || {};
       e.preventDefault();
       e.stopPropagation();
       onSelectImage(index);
-      const cellEl = cellRefs.current[index];
       if (!cellEl) return;
       const rect = cellEl.getBoundingClientRect();
       const startX = e.clientX, startY = e.clientY;
@@ -213,6 +228,69 @@ window.Collage = window.Collage || {};
         });
       };
       const onUp = () => {
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+      };
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
+    };
+
+    const startTextMove = (id, e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      onSelectText(id);
+      onSelectImage(null);
+      const tx = (page.texts || []).find(t => t.id === id);
+      if (!tx || !onUpdateText) return;
+      const startX = e.clientX;
+      const startY = e.clientY;
+      const start = { x: tx.x, y: tx.y, w: tx.w, h: tx.h };
+      let moved = false;
+      const onMove = (ev) => {
+        const d = pageNormDelta(ev, startX, startY);
+        if (Math.abs(d.dx) > 0.002 || Math.abs(d.dy) > 0.002) moved = true;
+        onUpdateText(id, C.clampImageFrame({
+          x: start.x + d.dx,
+          y: start.y + d.dy,
+          w: start.w,
+          h: start.h,
+        }));
+      };
+      const onUp = () => {
+        if (moved) suppressClickRef.current = true;
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+      };
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
+    };
+
+    const startTextResize = (id, handleId, e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const tx = (page.texts || []).find(t => t.id === id);
+      if (!tx || !onUpdateText) return;
+      const startX = e.clientX;
+      const startY = e.clientY;
+      const start = { x: tx.x, y: tx.y, w: tx.w, h: tx.h };
+      let moved = false;
+      const onMove = (ev) => {
+        const d = pageNormDelta(ev, startX, startY);
+        if (Math.abs(d.dx) > 0.002 || Math.abs(d.dy) > 0.002) moved = true;
+        const rect = pageRef.current && pageRef.current.getBoundingClientRect();
+        var snap = null;
+        if (rect && rect.width > 1 && rect.height > 1) {
+          snap = {
+            x: FRAME_SNAP_PX / rect.width,
+            y: FRAME_SNAP_PX / rect.height,
+            xTargets: [0, 1],
+            yTargets: [0, 1],
+          };
+        }
+        onUpdateText(id, applyResize(start, d.dx, d.dy, handleId, snap));
+      };
+      const onUp = () => {
+        if (moved) suppressClickRef.current = true;
         window.removeEventListener('pointermove', onMove);
         window.removeEventListener('pointerup', onUp);
       };
@@ -276,7 +354,11 @@ window.Collage = window.Collage || {};
             width: pageBox.w,
             height: pageBox.h,
             flexShrink: 0,
-            background: page.background || style.paperColor,
+            background: bgImage ? undefined : (page.background || style.paperColor),
+            backgroundImage: bgImage ? 'url(' + bgImage.url + ')' : undefined,
+            backgroundSize: bgImage ? 'cover' : undefined,
+            backgroundPosition: bgImage ? 'center' : undefined,
+            backgroundRepeat: bgImage ? 'no-repeat' : undefined,
             boxShadow: '0 2px 24px rgba(0,0,0,0.12)',
             borderRadius: 4,
             overflow: 'hidden',
@@ -320,12 +402,17 @@ window.Collage = window.Collage || {};
                   onClick={e => onCellClick(i, e)}
                   onDrop={e => onCellDrop(i, e)}
                   onDragOver={e => e.preventDefault()}
+                  onMouseMove={e => {
+                    const nearEdge = isNearFrameEdge(e, cellRefs.current[i], FRAME_EDGE_ZONE_PX);
+                    setEdgeHoverIndex(prev => (nearEdge ? i : (prev === i ? null : prev)));
+                  }}
+                  onMouseLeave={() => setEdgeHoverIndex(prev => (prev === i ? null : prev))}
                   style={{
                     position: 'absolute',
                     inset: isPolaroid ? 0 : ((resolved.gapPct * 100) + '%'),
                     overflow: 'hidden',
-                    background: photo ? (page.background || style.paperColor || '#fff') : '#e6e3db',
-                    cursor: photo ? 'grab' : 'move',
+                    background: photo ? (bgImage ? 'transparent' : (page.background || style.paperColor || '#fff')) : '#e6e3db',
+                    cursor: (photo && edgeHoverIndex !== i) ? 'grab' : 'move',
                     outline: selected ? '2.5px solid ' + ACCENT : '2.5px solid transparent',
                     outlineOffset: '-2.5px',
                     border: (isBordered && !photo) ? borderWidthPx + 'px solid ' + (slot.borderColor || '#000') : undefined,
@@ -360,7 +447,7 @@ window.Collage = window.Collage || {};
                   )}
                   {photo && !isBordered && (
                     <div style={Object.assign({}, C.spreadWrapperStyle(a && a.spread), { transform: photoTransformStyle(a), transformOrigin: 'center' })}>
-                      <img src={photo.url} draggable="false" alt="" style={{ width: '100%', height: '100%', objectFit: 'contain', userSelect: 'none', pointerEvents: 'none' }} />
+                      <img src={photo.url} draggable="false" alt="" style={{ width: '100%', height: '100%', objectFit: isFullBleed ? 'cover' : 'contain', userSelect: 'none', pointerEvents: 'none' }} />
                     </div>
                   )}
                   {!photo && <div style={{ fontSize: 26, color: 'oklch(65% 0.01 90)', pointerEvents: 'none' }}>+</div>}
@@ -398,32 +485,72 @@ window.Collage = window.Collage || {};
             return (
               <div
                 key={textEl.id}
-                onClick={e => { e.stopPropagation(); onSelectText(textEl.id); onSelectImage(null); }}
                 style={{
                   position: 'absolute',
                   left: (textEl.x * 100) + '%',
                   top: (textEl.y * 100) + '%',
                   width: (textEl.w * 100) + '%',
                   height: (textEl.h * 100) + '%',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: textEl.align === 'left' ? 'flex-start' : (textEl.align === 'right' ? 'flex-end' : 'center'),
-                  fontFamily: textEl.fontFamily || style.fontFamily,
-                  fontSize: fontSize,
-                  fontWeight: textEl.weight,
-                  color: textEl.color,
-                  textAlign: textEl.align,
-                  padding: 4,
-                  outline: selected ? '2px solid ' + ACCENT : '2px solid transparent',
-                  cursor: 'text',
-                  overflow: 'hidden',
-                  zIndex: 4,
-                  whiteSpace: 'pre-wrap',
-                  wordBreak: 'break-word',
-                  lineHeight: 1.25,
+                  transform: textEl.rot ? 'rotate(' + textEl.rot + 'deg)' : undefined,
+                  transformOrigin: 'center',
+                  zIndex: selected ? 5 : 4,
                 }}
               >
-                {textEl.content || '…'}
+                <div
+                  onPointerDown={e => startTextMove(textEl.id, e)}
+                  onClick={e => {
+                    e.stopPropagation();
+                    if (suppressClickRef.current) { suppressClickRef.current = false; return; }
+                    onSelectText(textEl.id);
+                    onSelectImage(null);
+                  }}
+                  style={{
+                    position: 'absolute',
+                    inset: 0,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: textEl.align === 'left' ? 'flex-start' : (textEl.align === 'right' ? 'flex-end' : 'center'),
+                    fontFamily: textEl.fontFamily || style.fontFamily,
+                    fontSize: fontSize,
+                    fontWeight: textEl.weight,
+                    color: textEl.color,
+                    textAlign: textEl.align,
+                    padding: 4,
+                    outline: selected ? '2px solid ' + ACCENT : '2px solid transparent',
+                    cursor: 'move',
+                    overflow: 'hidden',
+                    whiteSpace: 'pre-wrap',
+                    wordBreak: 'break-word',
+                    lineHeight: 1.25,
+                    boxSizing: 'border-box',
+                    touchAction: 'none',
+                  }}
+                >
+                  {textEl.content || '…'}
+                </div>
+                {selected && onUpdateText && RESIZE_HANDLES.map(h => (
+                  <div
+                    key={h.id}
+                    onPointerDown={e => startTextResize(textEl.id, h.id, e)}
+                    onClick={e => e.stopPropagation()}
+                    style={{
+                      position: 'absolute',
+                      left: (h.left * 100) + '%',
+                      top: (h.top * 100) + '%',
+                      width: 10,
+                      height: 10,
+                      marginLeft: -5,
+                      marginTop: -5,
+                      background: '#fff',
+                      border: '2px solid ' + ACCENT,
+                      borderRadius: 2,
+                      cursor: h.cursor,
+                      zIndex: 6,
+                      boxSizing: 'border-box',
+                      touchAction: 'none',
+                    }}
+                  />
+                ))}
               </div>
             );
           })}

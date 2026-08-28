@@ -28,6 +28,7 @@ function App() {
   });
   const [zineProject, setZineProject] = useState(() => Collage.createDefaultZineProject());
   const [zinePhotos, setZinePhotos] = useState([]);
+  const [zineBgImages, setZineBgImages] = useState([]);
   const [hasLoadedZineSave, setHasLoadedZineSave] = useState(false);
 
   useEffect(() => {
@@ -45,14 +46,17 @@ function App() {
     Collage.dbGet('zine', 'current').then(saved => {
       if (cancelled || !saved) { setHasLoadedZineSave(true); return; }
       const restoredPhotos = (saved.photos || []).map(p => ({ id: p.id, url: URL.createObjectURL(p.blob), file: p.blob }));
+      const restoredBgImages = (saved.bgImages || []).map(b => ({ id: b.id, url: URL.createObjectURL(b.blob), file: b.blob }));
       const pages = (saved.project && saved.project.pages) || [];
       Collage.seedIdCounters(
         restoredPhotos.map(p => p.id),
         pages.map(pg => pg.id),
-        pages.flatMap(pg => (pg.texts || []).map(t => t.id))
+        pages.flatMap(pg => (pg.texts || []).map(t => t.id)),
+        restoredBgImages.map(b => b.id)
       );
       setZineProject(saved.project);
       setZinePhotos(restoredPhotos);
+      setZineBgImages(restoredBgImages);
       setHasLoadedZineSave(true);
     });
     return () => { cancelled = true; };
@@ -66,6 +70,7 @@ function App() {
       Collage.dbPut('zine', 'current', {
         project: zineProject,
         photos: zinePhotos.map(p => ({ id: p.id, blob: p.file })),
+        bgImages: zineBgImages.map(b => ({ id: b.id, blob: b.file })),
         savedAt: Date.now(),
       });
     };
@@ -81,7 +86,7 @@ function App() {
       clearTimeout(timer);
       document.removeEventListener('visibilitychange', onHide);
     };
-  }, [hasLoadedZineSave, zineProject, zinePhotos]);
+  }, [hasLoadedZineSave, zineProject, zinePhotos, zineBgImages]);
 
   const onLangChange = (next) => setLang(next);
 
@@ -97,7 +102,11 @@ function App() {
     (zinePhotos || []).forEach(p => {
       if (p && p.url) try { URL.revokeObjectURL(p.url); } catch (e) { /* ignore */ }
     });
+    (zineBgImages || []).forEach(b => {
+      if (b && b.url) try { URL.revokeObjectURL(b.url); } catch (e) { /* ignore */ }
+    });
     setZinePhotos([]);
+    setZineBgImages([]);
     setZineProject(Collage.createDefaultZineProject());
   };
 
@@ -111,6 +120,8 @@ function App() {
         setProject={setZineProject}
         photos={zinePhotos}
         setPhotos={setZinePhotos}
+        bgImages={zineBgImages}
+        setBgImages={setZineBgImages}
         onResetZine={resetZine}
       />
     );

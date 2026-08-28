@@ -392,7 +392,7 @@ window.Collage = window.Collage || {};
 
           <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
             <div className="app-photo-strip">
-              <button onClick={addPhotosClick} disabled={converting} title={converting ? t.converting : undefined} style={{ flexShrink: 0, width: 56, height: 56, borderRadius: 8, border: '1.5px dashed oklch(75% 0.01 90)', background: '#fff', color: 'oklch(50% 0.01 90)', fontSize: converting ? 11 : 22, cursor: converting ? 'default' : 'pointer' }}>{converting ? t.converting : '+'}</button>
+              <button onClick={addPhotosClick} disabled={converting} title={converting ? t.converting : undefined} style={{ flexShrink: 0, width: 56, height: 56, borderRadius: 8, border: '1.5px dashed oklch(75% 0.01 90)', background: '#fff', color: 'oklch(50% 0.01 90)', fontSize: 22, cursor: converting ? 'default' : 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{converting ? <span className="app-spinner" /> : '+'}</button>
               {photos.map(p => (
                 <div
                   key={p.id}

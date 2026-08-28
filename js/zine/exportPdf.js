@@ -30,19 +30,36 @@ window.Collage = window.Collage || {};
     ctx.restore();
   }
 
-  C.renderPageToCanvas = async function renderPageToCanvas(project, page, photos, opts) {
+  C.renderPageToCanvas = async function renderPageToCanvas(project, page, photos, bgImages, opts) {
     opts = opts || {};
     var bleedMm = opts.bleedMm != null ? opts.bleedMm : ((project.export && project.export.bleedMm) || 0);
     var dpi = opts.dpi || 300;
     var size = C.getPagePixelSize(project.format, { bleedMm: bleedMm, dpi: dpi });
     var style = C.getZineStyle(project.styleId);
     var resolved = C.resolvePageLayout(page, style, project);
+    var isFullBleed = C.pageIsFullBleedSingle(page);
     var canvas = document.createElement('canvas');
     canvas.width = size.w;
     canvas.height = size.h;
     var ctx = canvas.getContext('2d');
     ctx.fillStyle = resolved.paperColor;
     ctx.fillRect(0, 0, size.w, size.h);
+
+    // Wait for any web fonts (see js/zine/fonts.js) to finish loading, otherwise
+    // Canvas2D text can silently rasterize with a fallback font.
+    if (document.fonts && document.fonts.ready) {
+      try { await document.fonts.ready; } catch (e) { /* ignore */ }
+    }
+
+    // Full-bleed background image, drawn before any photo slot so "contain"-fit
+    // letterbox gaps reveal it underneath without any extra per-slot handling.
+    var bgImage = page.backgroundImageId ? (bgImages || []).find(function (b) { return b.id === page.backgroundImageId; }) : null;
+    if (bgImage) {
+      try {
+        var bgImg = await C.loadImage(bgImage.url);
+        C.drawImageSlot(ctx, bgImg, { panX: 0, panY: 0, zoom: 1, rot: 0 }, { cellX: 0, cellY: 0, cellW: size.w, cellH: size.h }, 'cover');
+      } catch (e) { /* keep flat fallback fill */ }
+    }
 
     var bleedPx = size.bleedPx || 0;
     var contentW = size.trimW;
@@ -103,7 +120,7 @@ window.Collage = window.Collage || {};
         }
       } else if (photo) {
         var img2 = await C.loadImage(photo.url);
-        C.drawImageSlot(ctx, img2, a, slotPx);
+        C.drawImageSlot(ctx, img2, a, slotPx, isFullBleed ? 'cover' : 'contain');
       }
     }
 
@@ -120,6 +137,14 @@ window.Collage = window.Collage || {};
     var w = textEl.w * contentW;
     var h = textEl.h * contentH;
     var fontSize = (textEl.fontSizePx || 14) * (scale || 1);
+    ctx.save();
+    if (textEl.rot) {
+      var cx = x + w / 2;
+      var cy = y + h / 2;
+      ctx.translate(cx, cy);
+      ctx.rotate(textEl.rot * Math.PI / 180);
+      ctx.translate(-cx, -cy);
+    }
     ctx.fillStyle = textEl.color || '#222';
     ctx.textAlign = textEl.align || 'center';
     ctx.textBaseline = 'top';
@@ -132,13 +157,14 @@ window.Collage = window.Collage || {};
     for (var i = 0; i < lines.length; i++) {
       ctx.fillText(lines[i], tx, startY + i * lineHeight, w);
     }
+    ctx.restore();
   }
 
   function getJsPDF() {
     return window.jspdf && window.jspdf.jsPDF ? window.jspdf.jsPDF : window.jsPDF;
   }
 
-  C.exportSequentialPdf = async function exportSequentialPdf(project, photos) {
+  C.exportSequentialPdf = async function exportSequentialPdf(project, photos, bgImages) {
     var JsPDF = getJsPDF();
     if (!JsPDF) throw new Error('jsPDF not loaded');
     var bleedMm = (project.export && project.export.bleedMm) || 0;
@@ -153,7 +179,7 @@ window.Collage = window.Collage || {};
 
     for (var i = 0; i < project.pages.length; i++) {
       if (i > 0) pdf.addPage([pageW, pageH], pageW >= pageH ? 'landscape' : 'portrait');
-      var canvas = await C.renderPageToCanvas(project, project.pages[i], photos, { bleedMm: bleedMm, dpi: 200 });
+      var canvas = await C.renderPageToCanvas(project, project.pages[i], photos, bgImages, { bleedMm: bleedMm, dpi: 200 });
       var data = canvas.toDataURL('image/jpeg', 0.92);
       pdf.addImage(data, 'JPEG', 0, 0, pageW, pageH);
     }
@@ -222,7 +248,7 @@ window.Collage = window.Collage || {};
     if (pdf.setLineDashPattern) pdf.setLineDashPattern([], 0);
   }
 
-  C.exportImposedPdf = async function exportImposedPdf(project, photos) {
+  C.exportImposedPdf = async function exportImposedPdf(project, photos, bgImages) {
     var JsPDF = getJsPDF();
     if (!JsPDF) throw new Error('jsPDF not loaded');
     var style = C.getZineStyle(project.styleId);
@@ -249,6 +275,7 @@ window.Collage = window.Collage || {};
           Object.assign({}, project, { format: fmt, pages: padded }),
           page,
           photos,
+          bgImages,
           { bleedMm: 0, dpi: 180 }
         );
         var data = canvas.toDataURL('image/jpeg', 0.9);
@@ -295,7 +322,7 @@ window.Collage = window.Collage || {};
     return next;
   };
 
-  C.exportOneSheetA4Pdf = async function exportOneSheetA4Pdf(project, photos) {
+  C.exportOneSheetA4Pdf = async function exportOneSheetA4Pdf(project, photos, bgImages) {
     var JsPDF = getJsPDF();
     if (!JsPDF) throw new Error('jsPDF not loaded');
     var style = C.getZineStyle(project.styleId);
@@ -340,7 +367,7 @@ window.Collage = window.Collage || {};
     for (var j = 0; j < C.ONE_SHEET_PAGE_ORDER.length; j++) {
       var cell = C.ONE_SHEET_PAGE_ORDER[j];
       var page = eight[cell.page - 1];
-      var srcCanvas = await C.renderPageToCanvas(renderProject, page, photos, { bleedMm: 0, dpi: 200 });
+      var srcCanvas = await C.renderPageToCanvas(renderProject, page, photos, bgImages, { bleedMm: 0, dpi: 200 });
       var drawCanvas = srcCanvas;
       if (cell.rotate180) {
         drawCanvas = document.createElement('canvas');

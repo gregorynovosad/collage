@@ -10,7 +10,7 @@ window.Collage = window.Collage || {};
   }
 
   /** Horizontal page filmstrip under the photo strip. */
-  function PageStrip({ pages, photos, selectedIndex, onSelect, onAdd, onDelete, onDuplicate, onReorder, onDropPhoto, canAdd, pageCountLabel, lang }) {
+  function PageStrip({ pages, photos, bgImages, selectedIndex, onSelect, onAdd, onDelete, onDuplicate, onReorder, onDropPhoto, canAdd, pageCountLabel, lang }) {
     const z = C.STRINGS[lang].zine;
     const [dragFrom, setDragFrom] = React.useState(null);
     const [dropAt, setDropAt] = React.useState(null);
@@ -83,6 +83,7 @@ window.Collage = window.Collage || {};
             var a = page.images[keys[0]];
             firstImg = photos.find(function (p) { return p.id === a.photoId; });
           }
+          var bgImg = page.backgroundImageId ? (bgImages || []).find(function (b) { return b.id === page.backgroundImageId; }) : null;
           var selected = selectedIndex === i;
           var spreadSide = page.images && page.images[0] && page.images[0].spread;
           return (
@@ -109,6 +110,8 @@ window.Collage = window.Collage || {};
             >
               {firstImg ? (
                 <img src={firstImg.url} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+              ) : bgImg ? (
+                <img src={bgImg.url} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
               ) : (
                 <div style={{ width: '100%', height: '100%', background: 'oklch(94% 0.005 90)' }} />
               )}

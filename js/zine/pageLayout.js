@@ -230,8 +230,11 @@ window.Collage = window.Collage || {};
     };
   };
 
+  /** Freely-placed text boxes (role 'custom', added via the text tool) aren't tied to a layout slot — pass them through untouched instead of reconciling them against textSlots. */
   C.applyLayoutTexts = function applyLayoutTexts(page, stylePack, titleFallback) {
     var layout = C.getZineLayout(page.layoutId);
+    var slotRoles = {};
+    layout.textSlots.forEach(function (s) { slotRoles[s.role] = true; });
     var existingByRole = {};
     (page.texts || []).forEach(function (t) {
       if (!existingByRole[t.role]) existingByRole[t.role] = t;
@@ -248,8 +251,10 @@ window.Collage = window.Collage || {};
         fontSizePx: (prev && prev.fontSizePx) || slot.fontSizePx || defaults.fontSizePx || 14,
         weight: (prev && prev.weight) || slot.weight || defaults.weight || '400',
         align: (prev && prev.align) || slot.align || defaults.align || 'center',
+        rot: prev ? prev.rot : 0,
       }));
     });
-    return Object.assign({}, page, { texts: texts });
+    var freeTexts = (page.texts || []).filter(function (t) { return !slotRoles[t.role]; });
+    return Object.assign({}, page, { texts: texts.concat(freeTexts) });
   };
 })(window.Collage);

@@ -23,6 +23,55 @@ window.Collage = window.Collage || {};
     );
   }
 
+  function PaletteDropdown({ palettes, activeId, onSelect, names }) {
+    const [open, setOpen] = useState(false);
+    const ref = useRef(null);
+    useEffect(() => {
+      if (!open) return;
+      const onDocClick = e => { if (ref.current && !ref.current.contains(e.target)) setOpen(false); };
+      document.addEventListener('mousedown', onDocClick);
+      return () => document.removeEventListener('mousedown', onDocClick);
+    }, [open]);
+    const active = palettes.find(p => p.id === activeId) || palettes[0];
+    return (
+      <div ref={ref} style={{ position: 'relative' }}>
+        <button
+          type="button"
+          onClick={() => setOpen(o => !o)}
+          className="app-select"
+          style={{ display: 'flex', alignItems: 'center', gap: 8, width: '100%', cursor: 'pointer', textAlign: 'left' }}
+        >
+          <span style={{ display: 'flex', gap: 2 }}>
+            {active.swatches.slice(0, 5).map((c, i) => (
+              <span key={i} style={{ width: 10, height: 10, borderRadius: '50%', background: c, border: '1px solid rgba(0,0,0,0.08)', flexShrink: 0 }} />
+            ))}
+          </span>
+          <span style={{ flex: 1 }}>{(names && names[active.id]) || active.id}</span>
+          <span style={{ fontSize: 10, color: 'oklch(55% 0.01 90)' }}>▾</span>
+        </button>
+        {open && (
+          <div style={{ position: 'absolute', top: '100%', left: 0, right: 0, marginTop: 4, background: '#fff', border: '1px solid oklch(88% 0.005 90)', borderRadius: 8, boxShadow: '0 6px 20px rgba(0,0,0,0.12)', zIndex: 20, overflow: 'hidden' }}>
+            {palettes.map(p => (
+              <button
+                key={p.id}
+                type="button"
+                onClick={() => { onSelect(p.id); setOpen(false); }}
+                style={{ display: 'flex', alignItems: 'center', gap: 8, width: '100%', padding: '8px 10px', border: 'none', background: p.id === activeId ? 'oklch(94% 0.03 260)' : 'transparent', cursor: 'pointer', textAlign: 'left' }}
+              >
+                <span style={{ display: 'flex', gap: 2 }}>
+                  {p.swatches.slice(0, 5).map((c, i) => (
+                    <span key={i} style={{ width: 10, height: 10, borderRadius: '50%', background: c, border: '1px solid rgba(0,0,0,0.08)', flexShrink: 0 }} />
+                  ))}
+                </span>
+                <span style={{ fontSize: 12.5 }}>{(names && names[p.id]) || p.id}</span>
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+    );
+  }
+
   /** Page-level toggle for the 2-page spread, shown alongside the layout thumbnails so it's discoverable without needing a photo assigned first. Greyed out with a title tooltip when the current page can't spread. */
   function SpreadTemplateThumb({ selected, disabled, label, hint, onClick }) {
     return (
@@ -48,7 +97,7 @@ window.Collage = window.Collage || {};
     );
   }
 
-  function ZineEditor({ lang, onLangChange, modeSwitch, project, setProject, photos, setPhotos, onResetZine }) {
+  function ZineEditor({ lang, onLangChange, modeSwitch, project, setProject, photos, setPhotos, bgImages, setBgImages, onResetZine }) {
     const t = C.STRINGS[lang];
     const z = t.zine;
     const [selectedIndex, setSelectedIndex] = useState(0);
@@ -61,6 +110,7 @@ window.Collage = window.Collage || {};
     const [showPreview, setShowPreview] = useState(false);
     const [printOpen, setPrintOpen] = useState(false);
     const fileInputRef = useRef(null);
+    const bgFileInputRef = useRef(null);
     const pendingSlotRef = useRef(null);
     const photoDimsRef = useRef({});
     const [, setDimsTick] = useState(0);
@@ -69,6 +119,15 @@ window.Collage = window.Collage || {};
     const style = C.getZineStyle('minimal');
     const layoutIds = C.layoutsForStyle('minimal');
     const formatId = project.format.id;
+
+    const [bgPaletteId, setBgPaletteId] = useState(() => {
+      const bg = ((page && page.background) || style.paperColor || '').toLowerCase();
+      const match = C.BG_PALETTE_CATALOG.find(p => p.swatches.some(c => c.toLowerCase() === bg));
+      return match ? match.id : C.BG_PALETTE_CATALOG[0].id;
+    });
+    const activeBgPalette = C.BG_PALETTE_CATALOG.find(p => p.id === bgPaletteId) || C.BG_PALETTE_CATALOG[0];
+
+    const [bgTab, setBgTab] = useState(() => ((page && page.backgroundImageId) ? 'image' : 'color'));
 
     useEffect(() => {
       document.title = z.appName;
@@ -433,6 +492,63 @@ window.Collage = window.Collage || {};
       setSelectedStripPhoto(prev => (prev === id ? null : prev));
     };
 
+    const addBgImagesToLibrary = () => {
+      bgFileInputRef.current && bgFileInputRef.current.click();
+    };
+
+    const handleBgFilesSelected = async (e) => {
+      const files = Array.from(e.target.files || []);
+      e.target.value = '';
+      if (!files.length) return;
+      setConverting(true);
+      let newBgImages;
+      try {
+        newBgImages = [];
+        for (let i = 0; i < files.length; i++) {
+          const prepared = await C.prepareIngestPhoto(files[i]);
+          newBgImages.push({ id: C.nextBgImageId(), url: URL.createObjectURL(prepared), file: prepared });
+        }
+      } finally {
+        setConverting(false);
+      }
+      setBgImages(prev => prev.concat(newBgImages));
+    };
+
+    const removeBgImage = (id) => {
+      setBgImages(prev => {
+        const removed = prev.find(b => b.id === id);
+        if (removed && removed.url) try { URL.revokeObjectURL(removed.url); } catch (e) { /* ignore */ }
+        return prev.filter(b => b.id !== id);
+      });
+      setProject(prev => {
+        const pages = prev.pages.map(pg => (
+          pg.backgroundImageId === id ? Object.assign({}, pg, { backgroundImageId: null }) : pg
+        ));
+        return Object.assign({}, prev, { pages: pages });
+      });
+    };
+
+    const selectBgColorTab = () => {
+      setBgTab('color');
+      if (page && page.backgroundImageId) {
+        updatePage(selectedIndex, p => Object.assign({}, p, { backgroundImageId: null }));
+      }
+    };
+
+    const selectBgImageTab = () => setBgTab('image');
+
+    const selectBgImage = (id) => {
+      updatePage(selectedIndex, p => Object.assign({}, p, { backgroundImageId: id }));
+    };
+
+    const pickBgColorFromScreen = async () => {
+      if (!window.EyeDropper) return;
+      try {
+        const result = await new window.EyeDropper().open();
+        updatePage(selectedIndex, p => Object.assign({}, p, { background: result.sRGBHex, backgroundImageId: null }));
+      } catch (e) { /* user cancelled */ }
+    };
+
     const selectedText = page && (page.texts || []).find(tx => tx.id === selectedTextId);
     const selectedImage = page && selectedImageIndex != null ? page.images[selectedImageIndex] : null;
     const selectedFrame = page && selectedImageIndex != null
@@ -455,8 +571,10 @@ window.Collage = window.Collage || {};
 
     const zoomSnapTargets = (() => {
       const targets = [1];
+      // A full-bleed slot already renders cover-fit (fills edge to edge with no gap) at zoom=1 — see
+      // C.pageIsFullBleedSingle / drawImageSlot's 'cover' fit — so there's no separate "fill" zoom to snap to.
       const dims = selectedPhotoId ? photoDimsRef.current[selectedPhotoId] : null;
-      if (dims && selectedFrame && project.format) {
+      if (dims && selectedFrame && project.format && !(page && C.pageIsFullBleedSingle(page))) {
         // A spread photo sits on a virtual frame twice as wide as one page (see C.drawImageSlot) — match that here so "fill" actually means "fills the spread", not just this half.
         const frameWidthMm = selectedFrame.w * project.format.widthMm * (selectedImage && selectedImage.spread ? 2 : 1);
         const frameAspect = frameWidthMm / (selectedFrame.h * project.format.heightMm);
@@ -481,11 +599,25 @@ window.Collage = window.Collage || {};
       return z.spreadReady.replace('{page}', String(spreadPair.partnerIndex + 1));
     })();
 
-    const updateText = (patch) => {
+    const onUpdateText = (id, patch) => {
       updatePage(selectedIndex, (p) => {
-        const texts = (p.texts || []).map(tx => tx.id === selectedTextId ? Object.assign({}, tx, patch) : tx);
+        const texts = (p.texts || []).map(tx => tx.id === id ? Object.assign({}, tx, patch) : tx);
         return Object.assign({}, p, { texts: texts });
       });
+    };
+
+    const onAddText = () => {
+      const el = C.createTextElement({
+        role: 'custom', content: '', x: 0.2, y: 0.42, w: 0.6, h: 0.16, fontSizePx: 28, align: 'center',
+      });
+      updatePage(selectedIndex, (p) => Object.assign({}, p, { texts: (p.texts || []).concat([el]) }));
+      setSelectedImageIndex(null);
+      setSelectedTextId(el.id);
+    };
+
+    const onDeleteText = (id) => {
+      updatePage(selectedIndex, (p) => Object.assign({}, p, { texts: (p.texts || []).filter(tx => tx.id !== id) }));
+      setSelectedTextId(null);
     };
 
     const fillZine = async () => {
@@ -522,9 +654,9 @@ window.Collage = window.Collage || {};
     const exportPdf = async () => {
       setExporting(true);
       try {
-        if (mechanic === 'onesheet') await C.exportOneSheetA4Pdf(project, photos);
-        else if (mechanic === 'imposed') await C.exportImposedPdf(project, photos);
-        else await C.exportSequentialPdf(project, photos);
+        if (mechanic === 'onesheet') await C.exportOneSheetA4Pdf(project, photos, bgImages);
+        else if (mechanic === 'imposed') await C.exportImposedPdf(project, photos, bgImages);
+        else await C.exportSequentialPdf(project, photos, bgImages);
       } catch (err) {
         console.error(err);
         alert(String(err && err.message ? err.message : err));
@@ -545,6 +677,7 @@ window.Collage = window.Collage || {};
     return (
       <div className="app-shell">
         <input type="file" accept="image/*" multiple style={{ display: 'none' }} ref={fileInputRef} onChange={handleFilesSelected} />
+        <input type="file" accept="image/*" multiple style={{ display: 'none' }} ref={bgFileInputRef} onChange={handleBgFilesSelected} />
 
         <div className="app-header">
           <div className="app-title">{z.appName}</div>
@@ -692,7 +825,7 @@ window.Collage = window.Collage || {};
 
           <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
             <div className="app-photo-strip">
-              <button onClick={addPhotosToStrip} disabled={converting} title={converting ? z.converting : undefined} style={{ flexShrink: 0, width: 56, height: 56, borderRadius: 8, border: '1.5px dashed oklch(75% 0.01 90)', background: '#fff', color: 'oklch(50% 0.01 90)', fontSize: converting ? 11 : 22, cursor: converting ? 'default' : 'pointer' }}>{converting ? z.converting : '+'}</button>
+              <button onClick={addPhotosToStrip} disabled={converting} title={converting ? z.converting : undefined} style={{ flexShrink: 0, width: 56, height: 56, borderRadius: 8, border: '1.5px dashed oklch(75% 0.01 90)', background: '#fff', color: 'oklch(50% 0.01 90)', fontSize: 22, cursor: converting ? 'default' : 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{converting ? <span className="app-spinner" /> : '+'}</button>
               {photos.map(p => (
                 <div
                   key={p.id}
@@ -719,6 +852,7 @@ window.Collage = window.Collage || {};
             <C.PageStrip
               pages={project.pages}
               photos={photos}
+              bgImages={bgImages}
               selectedIndex={selectedIndex}
               onSelect={(i) => { setSelectedIndex(i); setSelectedImageIndex(null); setSelectedTextId(null); }}
               onAdd={onAddPage}
@@ -745,12 +879,14 @@ window.Collage = window.Collage || {};
                 project={project}
                 page={page}
                 photos={photos}
+                bgImages={bgImages}
                 selectedImageIndex={selectedImageIndex}
                 selectedTextId={selectedTextId}
                 onSelectImage={setSelectedImageIndex}
                 onSelectText={setSelectedTextId}
                 onUpdateImage={onUpdateImage}
                 onUpdateFrame={onUpdateFrame}
+                onUpdateText={onUpdateText}
                 onAssignPhoto={onAssignPhoto}
                 onAddPhotoFile={onAddPhotoFile}
                 selectedStripPhoto={selectedStripPhoto}
@@ -762,23 +898,94 @@ window.Collage = window.Collage || {};
           <div className="app-side-panel-right">
             <div style={{ marginBottom: 20, paddingBottom: 16, borderBottom: '1px solid oklch(90% 0.005 90)' }}>
               <div className="app-panel-header">{z.pageBackground}</div>
-              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                {[style.paperColor].concat(GAP_SWATCHES).filter((c, i, arr) => arr.indexOf(c) === i).map(c => (
-                  <button
-                    key={c}
-                    type="button"
-                    onClick={() => updatePage(selectedIndex, p => Object.assign({}, p, { background: c }))}
-                    style={{ width: 30, height: 30, borderRadius: 6, border: page && page.background === c ? '2px solid ' + ACCENT : '1px solid oklch(85% 0.005 90)', background: c, cursor: 'pointer' }}
-                  />
-                ))}
-                <input
-                  type="color"
-                  value={(page && page.background) || '#ffffff'}
-                  onChange={e => updatePage(selectedIndex, p => Object.assign({}, p, { background: e.target.value }))}
-                  style={{ width: 30, height: 30, padding: 0, borderRadius: 6, border: '1px solid oklch(85% 0.005 90)', cursor: 'pointer' }}
-                />
+              <div style={{ display: 'flex', border: '1px solid oklch(88% 0.005 90)', borderRadius: 6, overflow: 'hidden', marginBottom: 12 }}>
+                <button
+                  type="button"
+                  onClick={selectBgColorTab}
+                  style={{ flex: 1, padding: '6px 10px', fontSize: 12, fontWeight: bgTab === 'color' ? 700 : 400, border: 'none', background: bgTab === 'color' ? 'oklch(94% 0.03 260)' : '#fff', color: bgTab === 'color' ? ACCENT : 'inherit', cursor: 'pointer' }}
+                >{z.bgTabColor}</button>
+                <button
+                  type="button"
+                  onClick={selectBgImageTab}
+                  style={{ flex: 1, padding: '6px 10px', fontSize: 12, fontWeight: bgTab === 'image' ? 700 : 400, border: 'none', borderLeft: '1px solid oklch(88% 0.005 90)', background: bgTab === 'image' ? 'oklch(94% 0.03 260)' : '#fff', color: bgTab === 'image' ? ACCENT : 'inherit', cursor: 'pointer' }}
+                >{z.bgTabImage}</button>
               </div>
+              {bgTab === 'color' ? (
+                <>
+                  <label style={{ display: 'block', fontSize: 12.5, color: 'oklch(45% 0.01 90)', marginBottom: 6 }}>{z.paletteLabel}</label>
+                  <PaletteDropdown
+                    palettes={C.BG_PALETTE_CATALOG}
+                    activeId={bgPaletteId}
+                    onSelect={setBgPaletteId}
+                    names={z.bgPalettes}
+                  />
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 10 }}>
+                    {activeBgPalette.swatches.map(c => (
+                      <button
+                        key={c}
+                        type="button"
+                        onClick={() => updatePage(selectedIndex, p => Object.assign({}, p, { background: c, backgroundImageId: null }))}
+                        style={{ width: 30, height: 30, borderRadius: 6, border: page && page.background === c ? '2px solid ' + ACCENT : '1px solid oklch(85% 0.005 90)', background: c, cursor: 'pointer' }}
+                      />
+                    ))}
+                    <input
+                      type="color"
+                      value={(page && page.background) || '#ffffff'}
+                      onChange={e => updatePage(selectedIndex, p => Object.assign({}, p, { background: e.target.value, backgroundImageId: null }))}
+                      style={{ width: 30, height: 30, padding: 0, borderRadius: 6, border: '1px solid oklch(85% 0.005 90)', cursor: 'pointer' }}
+                    />
+                    {!!window.EyeDropper && (
+                      <button
+                        type="button"
+                        onClick={pickBgColorFromScreen}
+                        title={z.eyedropper}
+                        style={{ width: 30, height: 30, padding: 0, borderRadius: 6, border: '1px solid oklch(85% 0.005 90)', background: '#fff', color: 'oklch(45% 0.01 90)', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+                      >
+                        <svg width="16" height="16" viewBox="0 0 16 16">
+                          <g transform="rotate(45 8 8)">
+                            <rect x="6" y="1" width="4" height="10" rx="1.5" fill="currentColor" />
+                            <circle cx="8" cy="13" r="2" fill="currentColor" />
+                          </g>
+                        </svg>
+                      </button>
+                    )}
+                  </div>
+                </>
+              ) : (
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    onClick={addBgImagesToLibrary}
+                    disabled={converting}
+                    title={converting ? z.converting : undefined}
+                    style={{ width: 44, height: 44, borderRadius: 6, border: '1.5px dashed oklch(75% 0.01 90)', background: '#fff', color: 'oklch(50% 0.01 90)', fontSize: 20, cursor: converting ? 'default' : 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+                  >{converting ? <span className="app-spinner" /> : '+'}</button>
+                  {(bgImages || []).map(b => (
+                    <div key={b.id} style={{ position: 'relative', width: 44, height: 44 }}>
+                      <img
+                        src={b.url}
+                        alt=""
+                        onClick={() => selectBgImage(b.id)}
+                        style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: 6, cursor: 'pointer', outline: page && page.backgroundImageId === b.id ? '2.5px solid ' + ACCENT : '2.5px solid transparent', outlineOffset: 2 }}
+                      />
+                      <button
+                        onClick={e => { e.stopPropagation(); removeBgImage(b.id); }}
+                        style={{ position: 'absolute', top: -6, right: -6, width: 18, height: 18, borderRadius: '50%', background: 'oklch(30% 0.01 90)', color: '#fff', border: 'none', fontSize: 11, lineHeight: 1, cursor: 'pointer' }}
+                      >×</button>
+                    </div>
+                  ))}
+                  {(!bgImages || bgImages.length === 0) && (
+                    <div className="app-muted" style={{ fontSize: 11.5 }}>{z.bgImageEmptyHint}</div>
+                  )}
+                </div>
+              )}
             </div>
+            <button
+              type="button"
+              className="app-btn"
+              onClick={onAddText}
+              style={{ width: '100%', marginBottom: 20 }}
+            >{z.addText}</button>
             <div className="app-panel-header">{selectedImageIndex != null ? z.imageSettings : (selectedText ? z.textSettings : t.cellSettingsHeader)}</div>
             {selectedImageIndex != null && selectedFrame ? (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
@@ -900,17 +1107,68 @@ window.Collage = window.Collage || {};
               <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
                 <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 12.5, color: 'oklch(45% 0.01 90)' }}>
                   {z.textContent}
-                  <textarea value={selectedText.content} onChange={e => updateText({ content: e.target.value })} rows={3} className="app-input" style={{ resize: 'vertical', width: '100%' }} />
+                  <textarea value={selectedText.content} onChange={e => onUpdateText(selectedTextId, { content: e.target.value })} rows={3} className="app-input" style={{ resize: 'vertical', width: '100%' }} />
                 </label>
                 <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 12.5, color: 'oklch(45% 0.01 90)' }}>
-                  {z.textSize}
-                  <input type="range" min="8" max="36" value={selectedText.fontSizePx || 14} onChange={e => updateText({ fontSizePx: parseInt(e.target.value, 10) })} />
+                  {z.textFont}
+                  <select
+                    className="app-select"
+                    value={selectedText.fontFamily || 'Helvetica, Arial, sans-serif'}
+                    onChange={e => onUpdateText(selectedTextId, { fontFamily: e.target.value })}
+                  >
+                    {C.TEXT_FONT_CATALOG.map(g => (
+                      <optgroup key={g.group} label={z.fontGroups[g.group] || g.group}>
+                        {g.options.map(o => (
+                          <option key={o.id} value={o.css} style={{ fontFamily: o.css }}>{o.label}</option>
+                        ))}
+                      </optgroup>
+                    ))}
+                  </select>
+                </label>
+                <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 12.5, color: 'oklch(45% 0.01 90)' }}>
+                  <span style={{ display: 'flex', justifyContent: 'space-between' }}>
+                    {z.textSize}
+                    <span style={{ fontVariantNumeric: 'tabular-nums' }}>{selectedText.fontSizePx || 14}px</span>
+                  </span>
+                  <input type="range" min="8" max="300" value={selectedText.fontSizePx || 14} onChange={e => onUpdateText(selectedTextId, { fontSizePx: parseInt(e.target.value, 10) })} />
                 </label>
                 <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 12.5, color: 'oklch(45% 0.01 90)' }}>
                   {z.textColor}
-                  <input type="color" value={selectedText.color || '#222222'} onChange={e => updateText({ color: e.target.value })} style={{ width: 30, height: 30, border: '1px solid oklch(85% 0.005 90)', borderRadius: 6, cursor: 'pointer', padding: 0 }} />
+                  <input type="color" value={selectedText.color || '#222222'} onChange={e => onUpdateText(selectedTextId, { color: e.target.value })} style={{ width: 30, height: 30, border: '1px solid oklch(85% 0.005 90)', borderRadius: 6, cursor: 'pointer', padding: 0 }} />
                 </label>
-                <button type="button" className="app-btn-danger" onClick={() => updateText({ content: '' })}>{z.clearText}</button>
+                <div>
+                  <div style={{ fontSize: 12.5, color: 'oklch(45% 0.01 90)', marginBottom: 6 }}>{z.textAlign}</div>
+                  <div style={{ display: 'flex', gap: 6 }}>
+                    {['left', 'center', 'right'].map(al => (
+                      <button
+                        key={al}
+                        type="button"
+                        className="app-btn"
+                        onClick={() => onUpdateText(selectedTextId, { align: al })}
+                        style={Object.assign({ flex: 1 }, selectedText.align === al ? { borderColor: ACCENT, color: ACCENT } : null)}
+                      >{z.alignLabels[al]}</button>
+                    ))}
+                  </div>
+                </div>
+                <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 12.5, color: 'oklch(45% 0.01 90)' }}>
+                  <span style={{ display: 'flex', justifyContent: 'space-between' }}>
+                    {t.rotationLabel}
+                    <span style={{ fontVariantNumeric: 'tabular-nums', color: C.ROTATION_SNAP_TARGETS.indexOf(selectedText.rot || 0) >= 0 ? ACCENT : undefined, fontWeight: C.ROTATION_SNAP_TARGETS.indexOf(selectedText.rot || 0) >= 0 ? 700 : 400 }}>
+                      {Math.round(selectedText.rot || 0)}°
+                    </span>
+                  </span>
+                  <input
+                    type="range" min="-180" max="180" step="1"
+                    list="zine-text-rotation-snap-ticks"
+                    value={selectedText.rot || 0}
+                    onChange={e => onUpdateText(selectedTextId, { rot: C.snapRotation(parseFloat(e.target.value)) })}
+                  />
+                  <datalist id="zine-text-rotation-snap-ticks">
+                    {C.ROTATION_SNAP_TARGETS.map(v => <option key={v} value={v}></option>)}
+                  </datalist>
+                </label>
+                <button type="button" className="app-btn" onClick={() => onUpdateText(selectedTextId, { content: '' })}>{z.clearText}</button>
+                <button type="button" className="app-btn-danger" onClick={() => onDeleteText(selectedTextId)}>{z.deleteTextBox}</button>
               </div>
             ) : (
               <div className="app-muted">{z.noSelectionHint}</div>
@@ -933,7 +1191,7 @@ window.Collage = window.Collage || {};
                 <button type="button" className="app-btn" onClick={() => setShowPreview(false)}>{z.closePreview}</button>
               </div>
               <div style={{ overflow: 'auto', minHeight: 0, flex: 1 }}>
-                <C.ZinePreview project={project} photos={photos} lang={lang} />
+                <C.ZinePreview project={project} photos={photos} bgImages={bgImages} lang={lang} />
               </div>
             </div>
           </div>

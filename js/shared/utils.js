@@ -47,8 +47,13 @@ window.Collage = window.Collage || {};
     return 'tx' + (++textSeq);
   };
 
+  var bgImageSeq = 0;
+  C.nextBgImageId = function nextBgImageId() {
+    return 'bg' + (++bgImageSeq);
+  };
+
   /** Bumps the id counters past any restored ids, so newly created items never collide after a project is loaded from storage. */
-  C.seedIdCounters = function seedIdCounters(photoIds, pageIds, textIds) {
+  C.seedIdCounters = function seedIdCounters(photoIds, pageIds, textIds, bgImageIds) {
     function maxSuffix(ids, prefix) {
       var max = 0;
       (ids || []).forEach(function (id) {
@@ -61,6 +66,7 @@ window.Collage = window.Collage || {};
     photoSeq = Math.max(photoSeq, maxSuffix(photoIds, 'p'));
     pageSeq = Math.max(pageSeq, maxSuffix(pageIds, 'pg'));
     textSeq = Math.max(textSeq, maxSuffix(textIds, 'tx'));
+    bgImageSeq = Math.max(bgImageSeq, maxSuffix(bgImageIds, 'bg'));
   };
 
   C.ACCENT = 'oklch(58% 0.14 260)';

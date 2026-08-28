@@ -146,6 +146,7 @@ window.Collage = window.Collage || {};
       color: opts.color || '#222222',
       align: opts.align || 'center',
       weight: opts.weight || '400',
+      rot: opts.rot != null ? opts.rot : 0,
     };
   };
 
@@ -156,6 +157,7 @@ window.Collage = window.Collage || {};
       type: opts.type || 'content',
       layoutId: opts.layoutId || 'photo-caption',
       background: opts.background || '#ffffff',
+      backgroundImageId: opts.backgroundImageId || null,
       images: opts.images ? Object.assign({}, opts.images) : {},
       texts: opts.texts ? opts.texts.map(function (t) { return Object.assign({}, t); }) : [],
     };
@@ -181,6 +183,7 @@ window.Collage = window.Collage || {};
       type: page.type === 'cover' ? 'content' : page.type,
       layoutId: page.layoutId,
       background: page.background,
+      backgroundImageId: page.backgroundImageId || null,
       images: images,
       imageFrames: imageFrames || undefined,
       texts: (page.texts || []).map(function (t) {
