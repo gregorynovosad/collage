@@ -457,7 +457,9 @@ window.Collage = window.Collage || {};
       const targets = [1];
       const dims = selectedPhotoId ? photoDimsRef.current[selectedPhotoId] : null;
       if (dims && selectedFrame && project.format) {
-        const frameAspect = (selectedFrame.w * project.format.widthMm) / (selectedFrame.h * project.format.heightMm);
+        // A spread photo sits on a virtual frame twice as wide as one page (see C.drawImageSlot) — match that here so "fill" actually means "fills the spread", not just this half.
+        const frameWidthMm = selectedFrame.w * project.format.widthMm * (selectedImage && selectedImage.spread ? 2 : 1);
+        const frameAspect = frameWidthMm / (selectedFrame.h * project.format.heightMm);
         const imgAspect = dims.w / dims.h;
         const fillZoom = Math.max(imgAspect, frameAspect) / Math.min(imgAspect, frameAspect);
         if (fillZoom > 1.02) targets.push(Math.round(fillZoom * 100) / 100);
