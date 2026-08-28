@@ -52,8 +52,13 @@ window.Collage = window.Collage || {};
     return 'bg' + (++bgImageSeq);
   };
 
+  var stickerSeq = 0;
+  C.nextStickerId = function nextStickerId() {
+    return 'st' + (++stickerSeq);
+  };
+
   /** Bumps the id counters past any restored ids, so newly created items never collide after a project is loaded from storage. */
-  C.seedIdCounters = function seedIdCounters(photoIds, pageIds, textIds, bgImageIds) {
+  C.seedIdCounters = function seedIdCounters(photoIds, pageIds, textIds, bgImageIds, stickerIds) {
     function maxSuffix(ids, prefix) {
       var max = 0;
       (ids || []).forEach(function (id) {
@@ -67,6 +72,7 @@ window.Collage = window.Collage || {};
     pageSeq = Math.max(pageSeq, maxSuffix(pageIds, 'pg'));
     textSeq = Math.max(textSeq, maxSuffix(textIds, 'tx'));
     bgImageSeq = Math.max(bgImageSeq, maxSuffix(bgImageIds, 'bg'));
+    stickerSeq = Math.max(stickerSeq, maxSuffix(stickerIds, 'st'));
   };
 
   C.ACCENT = 'var(--ui-accent)';

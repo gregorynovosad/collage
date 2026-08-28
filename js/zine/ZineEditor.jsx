@@ -104,6 +104,8 @@ window.Collage = window.Collage || {};
     const [selectedIndex, setSelectedIndex] = useState(0);
     const [selectedImageIndex, setSelectedImageIndex] = useState(null);
     const [selectedTextId, setSelectedTextId] = useState(null);
+    const [selectedStickerId, setSelectedStickerId] = useState(null);
+    const [stickerCategory, setStickerCategory] = useState(C.STICKER_CATEGORY_ORDER[0]);
     const [selectedStripPhoto, setSelectedStripPhoto] = useState(null);
     const [exporting, setExporting] = useState(false);
     const [filling, setFilling] = useState(false);
@@ -213,6 +215,7 @@ window.Collage = window.Collage || {};
       setSelectedIndex(Math.max(0, selectedIndex - 1));
       setSelectedImageIndex(null);
       setSelectedTextId(null);
+      setSelectedStickerId(null);
     };
 
     const onDuplicatePage = () => {
@@ -551,6 +554,7 @@ window.Collage = window.Collage || {};
     };
 
     const selectedText = page && (page.texts || []).find(tx => tx.id === selectedTextId);
+    const selectedSticker = page && (page.stickers || []).find(s => s.id === selectedStickerId);
     const selectedImage = page && selectedImageIndex != null ? page.images[selectedImageIndex] : null;
     const selectedFrame = page && selectedImageIndex != null
       ? C.resolvePageLayout(page, style, project).imageSlots[selectedImageIndex]
@@ -613,12 +617,33 @@ window.Collage = window.Collage || {};
       });
       updatePage(selectedIndex, (p) => Object.assign({}, p, { texts: (p.texts || []).concat([el]) }));
       setSelectedImageIndex(null);
+      setSelectedStickerId(null);
       setSelectedTextId(el.id);
     };
 
     const onDeleteText = (id) => {
       updatePage(selectedIndex, (p) => Object.assign({}, p, { texts: (p.texts || []).filter(tx => tx.id !== id) }));
       setSelectedTextId(null);
+    };
+
+    const onAddSticker = (assetId) => {
+      const el = C.createStickerElement({ assetId: assetId, pageWidthMm: project.format.widthMm, pageHeightMm: project.format.heightMm });
+      updatePage(selectedIndex, (p) => Object.assign({}, p, { stickers: (p.stickers || []).concat([el]) }));
+      setSelectedImageIndex(null);
+      setSelectedTextId(null);
+      setSelectedStickerId(el.id);
+    };
+
+    const onUpdateSticker = (id, patch) => {
+      updatePage(selectedIndex, (p) => {
+        const stickers = (p.stickers || []).map(s => s.id === id ? Object.assign({}, s, patch) : s);
+        return Object.assign({}, p, { stickers: stickers });
+      });
+    };
+
+    const onDeleteSticker = (id) => {
+      updatePage(selectedIndex, (p) => Object.assign({}, p, { stickers: (p.stickers || []).filter(s => s.id !== id) }));
+      setSelectedStickerId(null);
     };
 
     const fillZine = async () => {
@@ -672,6 +697,7 @@ window.Collage = window.Collage || {};
       setSelectedIndex(0);
       setSelectedImageIndex(null);
       setSelectedTextId(null);
+      setSelectedStickerId(null);
       setSelectedStripPhoto(null);
     };
 
@@ -856,7 +882,7 @@ window.Collage = window.Collage || {};
               photos={photos}
               bgImages={bgImages}
               selectedIndex={selectedIndex}
-              onSelect={(i) => { setSelectedIndex(i); setSelectedImageIndex(null); setSelectedTextId(null); }}
+              onSelect={(i) => { setSelectedIndex(i); setSelectedImageIndex(null); setSelectedTextId(null); setSelectedStickerId(null); }}
               onAdd={onAddPage}
               onDelete={onDeletePage}
               onDuplicate={onDuplicatePage}
@@ -884,11 +910,14 @@ window.Collage = window.Collage || {};
                 bgImages={bgImages}
                 selectedImageIndex={selectedImageIndex}
                 selectedTextId={selectedTextId}
+                selectedStickerId={selectedStickerId}
                 onSelectImage={setSelectedImageIndex}
                 onSelectText={setSelectedTextId}
+                onSelectSticker={setSelectedStickerId}
                 onUpdateImage={onUpdateImage}
                 onUpdateFrame={onUpdateFrame}
                 onUpdateText={onUpdateText}
+                onUpdateSticker={onUpdateSticker}
                 onAssignPhoto={onAssignPhoto}
                 onAddPhotoFile={onAddPhotoFile}
                 selectedStripPhoto={selectedStripPhoto}
@@ -988,7 +1017,34 @@ window.Collage = window.Collage || {};
               onClick={onAddText}
               style={{ width: '100%', marginBottom: 20 }}
             >{z.addText}</button>
-            <div className="app-panel-header">{selectedImageIndex != null ? z.imageSettings : (selectedText ? z.textSettings : t.cellSettingsHeader)}</div>
+            <div style={{ marginBottom: 20, paddingBottom: 16, borderBottom: '1px solid ' + UI.BORDER_STRONG }}>
+              <div className="app-panel-header">{z.stickerLibrary}</div>
+              <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginBottom: 10 }}>
+                {C.STICKER_CATEGORY_ORDER.map(cat => (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => setStickerCategory(cat)}
+                    className="app-btn"
+                    style={Object.assign({ padding: '5px 9px', fontSize: 11.5 }, stickerCategory === cat ? { borderColor: ACCENT, color: ACCENT } : null)}
+                  >{z.stickerCategories[cat] || cat}</button>
+                ))}
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 6 }}>
+                {((C.STICKER_CATALOG.find(c => c.category === stickerCategory) || {}).assets || []).map(a => (
+                  <button
+                    key={a.id}
+                    type="button"
+                    onClick={() => onAddSticker(a.id)}
+                    title={a.id}
+                    className="app-btn"
+                    style={{ padding: 5, aspectRatio: '1', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+                    dangerouslySetInnerHTML={{ __html: C.stickerMarkup(a, a.tintable ? '#5a5a5a' : undefined) }}
+                  />
+                ))}
+              </div>
+            </div>
+            <div className="app-panel-header">{selectedImageIndex != null ? z.imageSettings : (selectedText ? z.textSettings : (selectedSticker ? z.stickerSettings : t.cellSettingsHeader))}</div>
             {selectedImageIndex != null && selectedFrame ? (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
                 <button
@@ -1171,6 +1227,54 @@ window.Collage = window.Collage || {};
                 </label>
                 <button type="button" className="app-btn" onClick={() => onUpdateText(selectedTextId, { content: '' })}>{z.clearText}</button>
                 <button type="button" className="app-btn-danger" onClick={() => onDeleteText(selectedTextId)}>{z.deleteTextBox}</button>
+              </div>
+            ) : selectedSticker ? (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+                {C.getStickerAsset(selectedSticker.assetId) && C.getStickerAsset(selectedSticker.assetId).tintable && (
+                  <div>
+                    <div style={{ fontSize: 12.5, color: UI.TEXT_LABEL, marginBottom: 6 }}>{z.stickerColor}</div>
+                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                      {['#000000'].concat(GAP_SWATCHES).filter((c, i, arr) => arr.indexOf(c) === i).map(c => (
+                        <button
+                          key={c}
+                          type="button"
+                          onClick={() => onUpdateSticker(selectedStickerId, { color: c })}
+                          style={{ width: 30, height: 30, borderRadius: 6, border: (selectedSticker.color || '#111111') === c ? '2px solid ' + ACCENT : '1px solid ' + UI.BORDER_SOFT, background: c, cursor: 'pointer' }}
+                        />
+                      ))}
+                      <input
+                        type="color"
+                        value={selectedSticker.color || '#111111'}
+                        onChange={e => onUpdateSticker(selectedStickerId, { color: e.target.value })}
+                        style={{ width: 30, height: 30, padding: 0, borderRadius: 6, border: '1px solid ' + UI.BORDER_SOFT, cursor: 'pointer' }}
+                      />
+                    </div>
+                  </div>
+                )}
+                <button
+                  type="button"
+                  className="app-btn"
+                  onClick={() => onUpdateSticker(selectedStickerId, { flipX: !selectedSticker.flipX })}
+                  style={selectedSticker.flipX ? { borderColor: ACCENT, color: ACCENT } : undefined}
+                >{selectedSticker.flipX ? z.stickerFlipOff : z.stickerFlipOn}</button>
+                <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 12.5, color: UI.TEXT_LABEL }}>
+                  <span style={{ display: 'flex', justifyContent: 'space-between' }}>
+                    {t.rotationLabel}
+                    <span style={{ fontVariantNumeric: 'tabular-nums', color: C.ROTATION_SNAP_TARGETS.indexOf(selectedSticker.rot || 0) >= 0 ? ACCENT : undefined, fontWeight: C.ROTATION_SNAP_TARGETS.indexOf(selectedSticker.rot || 0) >= 0 ? 700 : 400 }}>
+                      {Math.round(selectedSticker.rot || 0)}°
+                    </span>
+                  </span>
+                  <input
+                    type="range" min="-180" max="180" step="1"
+                    list="zine-sticker-rotation-snap-ticks"
+                    value={selectedSticker.rot || 0}
+                    onChange={e => onUpdateSticker(selectedStickerId, { rot: C.snapRotation(parseFloat(e.target.value)) })}
+                  />
+                  <datalist id="zine-sticker-rotation-snap-ticks">
+                    {C.ROTATION_SNAP_TARGETS.map(v => <option key={v} value={v}></option>)}
+                  </datalist>
+                </label>
+                <button type="button" className="app-btn-danger" onClick={() => onDeleteSticker(selectedStickerId)}>{z.deleteSticker}</button>
               </div>
             ) : (
               <div className="app-muted">{z.noSelectionHint}</div>

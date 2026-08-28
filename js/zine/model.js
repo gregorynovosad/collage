@@ -150,6 +150,27 @@ window.Collage = window.Collage || {};
     };
   };
 
+  /** Default h-fraction keeps a sticker's own aspect ratio visually correct despite x/y/w/h being normalized against page width/height *separately*: physical_w = w * pageWidthMm, physical_h = physical_w / iconAspect, h_fraction = physical_h / pageHeightMm = w * (pageWidthMm/pageHeightMm) / iconAspect. */
+  C.createStickerElement = function createStickerElement(opts) {
+    opts = opts || {};
+    var asset = C.getStickerAsset && C.getStickerAsset(opts.assetId);
+    var iconAspect = (asset && asset.aspect) || 1;
+    var pageAspect = (opts.pageWidthMm && opts.pageHeightMm) ? (opts.pageWidthMm / opts.pageHeightMm) : (148 / 210);
+    var w = opts.w != null ? opts.w : 0.22;
+    var h = opts.h != null ? opts.h : (w * pageAspect / iconAspect);
+    return {
+      id: opts.id || C.nextStickerId(),
+      assetId: opts.assetId,
+      x: opts.x != null ? opts.x : 0.4,
+      y: opts.y != null ? opts.y : 0.4,
+      w: w,
+      h: h,
+      rot: opts.rot != null ? opts.rot : 0,
+      flipX: !!opts.flipX,
+      color: opts.color != null ? opts.color : ((asset && asset.defaultColor) || null),
+    };
+  };
+
   C.createPage = function createPage(opts) {
     opts = opts || {};
     var page = {
@@ -160,6 +181,7 @@ window.Collage = window.Collage || {};
       backgroundImageId: opts.backgroundImageId || null,
       images: opts.images ? Object.assign({}, opts.images) : {},
       texts: opts.texts ? opts.texts.map(function (t) { return Object.assign({}, t); }) : [],
+      stickers: opts.stickers ? opts.stickers.map(function (s) { return Object.assign({}, s); }) : [],
     };
     if (opts.imageFrames) {
       page.imageFrames = Object.assign({}, opts.imageFrames);
@@ -188,6 +210,9 @@ window.Collage = window.Collage || {};
       imageFrames: imageFrames || undefined,
       texts: (page.texts || []).map(function (t) {
         return C.createTextElement(Object.assign({}, t, { id: C.nextTextId() }));
+      }),
+      stickers: (page.stickers || []).map(function (s) {
+        return Object.assign({}, s, { id: C.nextStickerId() });
       }),
     });
   };

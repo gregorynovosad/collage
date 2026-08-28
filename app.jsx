@@ -93,7 +93,8 @@ function App() {
         restoredPhotos.map(p => p.id),
         pages.map(pg => pg.id),
         pages.flatMap(pg => (pg.texts || []).map(t => t.id)),
-        restoredBgImages.map(b => b.id)
+        restoredBgImages.map(b => b.id),
+        pages.flatMap(pg => (pg.stickers || []).map(s => s.id))
       );
       setZineProject(saved.project);
       setZinePhotos(restoredPhotos);

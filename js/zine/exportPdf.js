@@ -128,6 +128,25 @@ window.Collage = window.Collage || {};
       drawTextOnBleed(ctx, textEl, contentW, contentH, offsetX, offsetY, scale);
     });
 
+    for (var k = 0; k < (page.stickers || []).length; k++) {
+      var st = page.stickers[k];
+      var asset = C.getStickerAsset(st.assetId);
+      if (!asset) continue;
+      try {
+        var stImg = await C.loadStickerImage(asset, st.color);
+        var sw = st.w * contentW;
+        var sh = st.h * contentH;
+        var scx = st.x * contentW + offsetX + sw / 2;
+        var scy = st.y * contentH + offsetY + sh / 2;
+        ctx.save();
+        ctx.translate(scx, scy);
+        if (st.rot) ctx.rotate(st.rot * Math.PI / 180);
+        ctx.scale(st.flipX ? -1 : 1, 1);
+        ctx.drawImage(stImg, -sw / 2, -sh / 2, sw, sh);
+        ctx.restore();
+      } catch (e) { /* skip a broken sticker rather than failing the whole export */ }
+    }
+
     return canvas;
   };
 

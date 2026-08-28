@@ -67,6 +67,18 @@ window.Collage = window.Collage || {};
     return C.clampImageFrame({ x: x, y: y, w: w, h: h });
   }
 
+  /** Corner-handle resize for stickers: keeps the icon's own aspect ratio (so vector art never squishes) by deriving h from the dragged w and a fixed w/h ratio `k` computed once at drag-start. Edge handles bypass this and reuse applyResize() for a free single-axis stretch, matching text/image behavior. */
+  function applyStickerCornerResize(start, dx, dy, handleId, k) {
+    var free = applyResize(start, dx, dy, handleId, null);
+    var anchorX = handleId.indexOf('w') >= 0 ? start.x + start.w : start.x;
+    var anchorY = handleId.indexOf('n') >= 0 ? start.y + start.h : start.y;
+    var newW = free.w;
+    var newH = newW * k;
+    var newX = handleId.indexOf('w') >= 0 ? anchorX - newW : anchorX;
+    var newY = handleId.indexOf('n') >= 0 ? anchorY - newH : anchorY;
+    return C.clampImageFrame({ x: newX, y: newY, w: newW, h: newH });
+  }
+
   function PageCanvas({
     project,
     page,
@@ -74,11 +86,14 @@ window.Collage = window.Collage || {};
     bgImages,
     selectedImageIndex,
     selectedTextId,
+    selectedStickerId,
     onSelectImage,
     onSelectText,
+    onSelectSticker,
     onUpdateImage,
     onUpdateFrame,
     onUpdateText,
+    onUpdateSticker,
     onAssignPhoto,
     onAddPhotoFile,
     selectedStripPhoto,
@@ -144,6 +159,8 @@ window.Collage = window.Collage || {};
       e.preventDefault();
       e.stopPropagation();
       onSelectImage(index);
+      onSelectText(null);
+      onSelectSticker(null);
       const slot = resolved.imageSlots[index];
       if (!slot || !onUpdateFrame) return;
       const startX = e.clientX;
@@ -173,6 +190,8 @@ window.Collage = window.Collage || {};
       e.preventDefault();
       e.stopPropagation();
       onSelectImage(index);
+      onSelectText(null);
+      onSelectSticker(null);
       const slot = resolved.imageSlots[index];
       if (!slot || !onUpdateFrame) return;
       const startX = e.clientX;
@@ -240,6 +259,7 @@ window.Collage = window.Collage || {};
       e.stopPropagation();
       onSelectText(id);
       onSelectImage(null);
+      onSelectSticker(null);
       const tx = (page.texts || []).find(t => t.id === id);
       if (!tx || !onUpdateText) return;
       const startX = e.clientX;
@@ -298,6 +318,69 @@ window.Collage = window.Collage || {};
       window.addEventListener('pointerup', onUp);
     };
 
+    const startStickerMove = (id, e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      onSelectSticker(id);
+      onSelectImage(null);
+      onSelectText(null);
+      const st = (page.stickers || []).find(s => s.id === id);
+      if (!st || !onUpdateSticker) return;
+      const startX = e.clientX;
+      const startY = e.clientY;
+      const start = { x: st.x, y: st.y, w: st.w, h: st.h };
+      let moved = false;
+      const onMove = (ev) => {
+        const d = pageNormDelta(ev, startX, startY);
+        if (Math.abs(d.dx) > 0.002 || Math.abs(d.dy) > 0.002) moved = true;
+        onUpdateSticker(id, C.clampImageFrame({
+          x: start.x + d.dx,
+          y: start.y + d.dy,
+          w: start.w,
+          h: start.h,
+        }));
+      };
+      const onUp = () => {
+        if (moved) suppressClickRef.current = true;
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+      };
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
+    };
+
+    const startStickerResize = (id, handleId, e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const st = (page.stickers || []).find(s => s.id === id);
+      if (!st || !onUpdateSticker) return;
+      const asset = C.getStickerAsset(st.assetId);
+      const iconAspect = (asset && asset.aspect) || 1;
+      const pageAspect = (project.format && project.format.widthMm && project.format.heightMm)
+        ? (project.format.widthMm / project.format.heightMm) : 1;
+      const k = pageAspect / iconAspect;
+      const isCorner = handleId.length === 2;
+      const startX = e.clientX;
+      const startY = e.clientY;
+      const start = { x: st.x, y: st.y, w: st.w, h: st.h };
+      let moved = false;
+      const onMove = (ev) => {
+        const d = pageNormDelta(ev, startX, startY);
+        if (Math.abs(d.dx) > 0.002 || Math.abs(d.dy) > 0.002) moved = true;
+        const next = isCorner
+          ? applyStickerCornerResize(start, d.dx, d.dy, handleId, k)
+          : applyResize(start, d.dx, d.dy, handleId, null);
+        onUpdateSticker(id, next);
+      };
+      const onUp = () => {
+        if (moved) suppressClickRef.current = true;
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+      };
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
+    };
+
     const onWheelZoom = (index, e) => {
       const a = page.images && page.images[index];
       if (!a) return;
@@ -308,6 +391,8 @@ window.Collage = window.Collage || {};
 
     const onCellClick = (i, e) => {
       e.stopPropagation();
+      onSelectText(null);
+      onSelectSticker(null);
       if (suppressClickRef.current) {
         suppressClickRef.current = false;
         onSelectImage(i);
@@ -344,7 +429,7 @@ window.Collage = window.Collage || {};
       <div
         ref={containerRef}
         style={{ flex: 1, minHeight: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 28, overflow: 'hidden' }}
-        onClick={() => { onSelectImage(null); onSelectText(null); }}
+        onClick={() => { onSelectImage(null); onSelectText(null); onSelectSticker(null); }}
       >
         <div
           ref={pageRef}
@@ -546,6 +631,69 @@ window.Collage = window.Collage || {};
                       borderRadius: 2,
                       cursor: h.cursor,
                       zIndex: 6,
+                      boxSizing: 'border-box',
+                      touchAction: 'none',
+                    }}
+                  />
+                ))}
+              </div>
+            );
+          })}
+
+          {(page.stickers || []).map(stickerEl => {
+            const asset = C.getStickerAsset(stickerEl.assetId);
+            if (!asset) return null;
+            const selected = selectedStickerId === stickerEl.id;
+            return (
+              <div
+                key={stickerEl.id}
+                style={{
+                  position: 'absolute',
+                  left: (stickerEl.x * 100) + '%',
+                  top: (stickerEl.y * 100) + '%',
+                  width: (stickerEl.w * 100) + '%',
+                  height: (stickerEl.h * 100) + '%',
+                  transform: 'rotate(' + (stickerEl.rot || 0) + 'deg) scaleX(' + (stickerEl.flipX ? -1 : 1) + ')',
+                  transformOrigin: 'center',
+                  zIndex: selected ? 7 : 6,
+                }}
+              >
+                <div
+                  onPointerDown={e => startStickerMove(stickerEl.id, e)}
+                  onClick={e => {
+                    e.stopPropagation();
+                    if (suppressClickRef.current) { suppressClickRef.current = false; return; }
+                    onSelectSticker(stickerEl.id);
+                    onSelectImage(null);
+                    onSelectText(null);
+                  }}
+                  dangerouslySetInnerHTML={{ __html: C.stickerMarkup(asset, stickerEl.color) }}
+                  style={{
+                    position: 'absolute',
+                    inset: 0,
+                    outline: selected ? '2px solid ' + ACCENT : '2px solid transparent',
+                    cursor: 'move',
+                    touchAction: 'none',
+                  }}
+                />
+                {selected && onUpdateSticker && RESIZE_HANDLES.map(h => (
+                  <div
+                    key={h.id}
+                    onPointerDown={e => startStickerResize(stickerEl.id, h.id, e)}
+                    onClick={e => e.stopPropagation()}
+                    style={{
+                      position: 'absolute',
+                      left: (h.left * 100) + '%',
+                      top: (h.top * 100) + '%',
+                      width: 10,
+                      height: 10,
+                      marginLeft: -5,
+                      marginTop: -5,
+                      background: '#fff',
+                      border: '2px solid ' + ACCENT,
+                      borderRadius: 2,
+                      cursor: h.cursor,
+                      zIndex: 8,
                       boxSizing: 'border-box',
                       touchAction: 'none',
                     }}

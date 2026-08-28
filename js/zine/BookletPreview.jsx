@@ -76,6 +76,21 @@ window.Collage = window.Collage || {};
               textOverflow: 'ellipsis',
             }}>{tx.content}</div>
           ))}
+          {(page.stickers || []).map(st => {
+            const asset = C.getStickerAsset(st.assetId);
+            if (!asset) return null;
+            return (
+              <div key={st.id} style={{
+                position: 'absolute',
+                left: (st.x * 100) + '%',
+                top: (st.y * 100) + '%',
+                width: (st.w * 100) + '%',
+                height: (st.h * 100) + '%',
+                transform: 'rotate(' + (st.rot || 0) + 'deg) scaleX(' + (st.flipX ? -1 : 1) + ')',
+                transformOrigin: 'center',
+              }} dangerouslySetInnerHTML={{ __html: C.stickerMarkup(asset, st.color) }} />
+            );
+          })}
         </div>
       </div>
     );
